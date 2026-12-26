@@ -7,6 +7,7 @@ import 'package:mon_pinball/main.dart';
 import 'package:mon_pinball/journey_screen.dart';
 import 'package:mon_pinball/pinball_progress.dart';
 import 'package:mon_pinball/pinball_game.dart';
+import 'package:mon_pinball/pinball_style.dart';
 
 import 'support/pinball_test_harness.dart';
 
@@ -27,10 +28,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: JourneyHome(progress: PinballProgress.memory())),
     );
-    final lockedWorld = tester.widget<ChoiceChip>(
+    final lockedWorld = tester.widget<InkWell>(
       find.byKey(const ValueKey('world-neon')),
     );
-    expect(lockedWorld.onSelected, isNull);
+    expect(lockedWorld.onTap, isNull);
     await tester.ensureVisible(find.byKey(const ValueKey('stage-1')));
     await tester.tap(find.byKey(const ValueKey('stage-1')));
     await tester.pump();
@@ -327,4 +328,54 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets(
+    'configured play uses unified arcade HUD widgets and fades table hints on launch',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JourneyPlayScreen(
+            configuration: const RunConfiguration(
+              mode: PinballMode.arcade,
+              world: PinballWorld.neon,
+            ),
+            progress: PinballProgress.memory(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final game = tester
+          .widget<GameWidget<MonPinballGame>>(
+            find.byType(GameWidget<MonPinballGame>),
+          )
+          .game!;
+      await tester.runAsync(() => game.loaded);
+      await tester.pump(const Duration(milliseconds: 16));
+
+      expect(find.byType(DotMatrixScore), findsOneWidget);
+      expect(find.byType(LivesIndicator), findsOneWidget);
+      expect(find.byType(HealthBar), findsOneWidget);
+      expect(find.byType(ShieldPips), findsOneWidget);
+      expect(find.byType(ComboRingBadge), findsOneWidget);
+      expect(game.hasLaunchedOnce, isFalse);
+
+      AnimatedOpacity findHintsOpacity() => tester.widget<AnimatedOpacity>(
+        find.ancestor(
+          of: find.byKey(const ValueKey('pinball-controls-hint')),
+          matching: find.byType(AnimatedOpacity),
+        ),
+      );
+      expect(findHintsOpacity().opacity, 1.0);
+
+      game.releaseLauncher();
+      await tester.pump();
+      expect(game.hasLaunchedOnce, isTrue);
+      expect(findHintsOpacity().opacity, 0.0);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }
