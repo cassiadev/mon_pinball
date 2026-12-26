@@ -378,4 +378,107 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets(
+    'narrow boss HUD at 2x text preserves health bar, pause target, and semantics',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.binding.setSurfaceSize(const Size(320, 568));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: JourneyPlayScreen(
+              configuration: const RunConfiguration(
+                mode: PinballMode.arcade,
+                difficulty: PinballDifficulty.hard,
+                world: PinballWorld.abyss,
+              ),
+              progress: PinballProgress.memory(),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        final game = tester
+            .widget<GameWidget<MonPinballGame>>(
+              find.byType(GameWidget<MonPinballGame>),
+            )
+            .game!;
+        await tester.runAsync(() => game.loaded);
+        await tester.pump(const Duration(milliseconds: 16));
+
+        expect(tester.takeException(), isNull);
+        expect(
+          tester
+              .getSize(find.byKey(const ValueKey('journey-boss-health')))
+              .width,
+          greaterThanOrEqualTo(96),
+        );
+        final pauseSize = tester.getSize(find.byTooltip('일시정지'));
+        expect(pauseSize.width, greaterThanOrEqualTo(44));
+        expect(pauseSize.height, greaterThanOrEqualTo(44));
+        expect(
+          tester.getSemantics(find.byTooltip('일시정지')),
+          isSemantics(label: '일시정지', isButton: true),
+        );
+        expect(find.bySemanticsLabel('0 콤보'), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'home exposes selection semantics and cleanly disposes portrait image',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      try {
+        await tester.pumpWidget(
+          MaterialApp(home: JourneyHome(progress: PinballProgress.memory())),
+        );
+        await tester.pump();
+
+        expect(
+          tester.getSemantics(find.byKey(const ValueKey('mode-stage'))),
+          isSemantics(
+            label: '스테이지 · 여정',
+            isButton: true,
+            isSelected: true,
+          ),
+        );
+        expect(
+          tester.getSemantics(find.byKey(const ValueKey('world-garden'))),
+          isSemantics(
+            isButton: true,
+            isSelected: true,
+            hasEnabledState: true,
+            isEnabled: true,
+          ),
+        );
+        expect(
+          tester.getSemantics(find.byKey(const ValueKey('world-neon'))),
+          isSemantics(
+            isButton: true,
+            isSelected: false,
+            hasEnabledState: true,
+            isEnabled: false,
+          ),
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
 }

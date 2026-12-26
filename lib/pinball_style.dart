@@ -947,6 +947,7 @@ class ComboRingBadge extends StatelessWidget {
     this.label = 'COMBO',
     this.labelColor = PinballStyle.muted,
     this.compact = false,
+    this.excludeSemantics = false,
     super.key,
   });
 
@@ -957,55 +958,62 @@ class ComboRingBadge extends StatelessWidget {
   final String label;
   final Color labelColor;
   final bool compact;
+  final bool excludeSemantics;
 
   @override
   Widget build(BuildContext context) {
     final badgeSize = compact ? 22.0 : 26.0;
-    return ExcludeSemantics(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            constraints: BoxConstraints(
-              minWidth: badgeSize,
-              minHeight: badgeSize,
-            ),
-            padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 5),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.rectangle,
-              borderRadius: BorderRadius.circular(badgeSize / 2),
-              border: Border.all(color: ringColor, width: 1.5),
-              color: fillColor,
-              boxShadow: [
-                BoxShadow(
-                  color: ringColor.withValues(alpha: 0.35),
-                  blurRadius: 6,
-                ),
-              ],
-            ),
-            child: Text(
-              '$combo',
-              style: TextStyle(
-                fontSize: compact ? 11.5 : 13,
-                height: 1,
-                color: textColor,
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          constraints: BoxConstraints(
+            minWidth: badgeSize,
+            minHeight: badgeSize,
+          ),
+          padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 5),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.rectangle,
+            borderRadius: BorderRadius.circular(badgeSize / 2),
+            border: Border.all(color: ringColor, width: 1.5),
+            color: fillColor,
+            boxShadow: [
+              BoxShadow(
+                color: ringColor.withValues(alpha: 0.35),
+                blurRadius: 6,
               ),
-            ),
+            ],
           ),
-          SizedBox(width: compact ? 5 : 7),
-          Text(
-            label,
+          child: Text(
+            '$combo',
             style: TextStyle(
-              fontFamily: 'Rajdhani',
-              fontSize: compact ? 12 : 14,
-              fontWeight: FontWeight.w600,
-              letterSpacing: compact ? 1.2 : 1.6,
-              color: labelColor,
+              fontSize: compact ? 11.5 : 13,
+              height: 1,
+              color: textColor,
             ),
           ),
-        ],
-      ),
+        ),
+        SizedBox(width: compact ? 5 : 7),
+        Text(
+          label,
+          style: TextStyle(
+            fontFamily: 'Rajdhani',
+            fontSize: compact ? 12 : 14,
+            fontWeight: FontWeight.w600,
+            letterSpacing: compact ? 1.2 : 1.6,
+            color: labelColor,
+          ),
+        ),
+      ],
+    );
+    if (excludeSemantics) {
+      return ExcludeSemantics(child: content);
+    }
+    return Semantics(
+      label: label == 'COMBO' ? '$combo 콤보' : '$combo 콤보, $label',
+      excludeSemantics: true,
+      child: content,
     );
   }
 }

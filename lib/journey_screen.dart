@@ -67,6 +67,7 @@ class _JourneyHomeState extends State<JourneyHome> {
     _precachedAssets = true;
     for (final path in const [
       'assets/images/moonlit/garden.png',
+      'assets/images/moonlit/tsukibina-atlas.png',
       'assets/images/journey/neon-backplate.png',
       'assets/images/journey/abyss-backplate.png',
       'assets/images/journey/neon-sentinel.png',
@@ -729,48 +730,52 @@ class _ArcadeSegmentButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(8),
-      child: InkWell(
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 6 : 10,
-            vertical: compact ? 8 : 10,
-          ),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            color: selected
-                ? accent.withValues(alpha: 0.18)
-                : Colors.transparent,
-            border: Border.all(
-              color: selected ? accent : Colors.transparent,
-              width: 1.1,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 6 : 10,
+              vertical: compact ? 8 : 10,
             ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (leading != null) ...[
-                leading!,
-                const SizedBox(width: 7),
-              ],
-              Flexible(
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: compact ? 'Rajdhani' : null,
-                    fontSize: compact ? 14 : 12.5,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    letterSpacing: compact ? 1.4 : 0.2,
-                    color: selected ? PinballStyle.text : PinballStyle.muted,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              color: selected
+                  ? accent.withValues(alpha: 0.18)
+                  : Colors.transparent,
+              border: Border.all(
+                color: selected ? accent : Colors.transparent,
+                width: 1.1,
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (leading != null) ...[
+                  leading!,
+                  const SizedBox(width: 7),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: compact ? 'Rajdhani' : null,
+                      fontSize: compact ? 14 : 12.5,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      letterSpacing: compact ? 1.4 : 0.2,
+                      color: selected ? PinballStyle.text : PinballStyle.muted,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -979,7 +984,7 @@ class _TsukibinaPortraitState extends State<_TsukibinaPortrait> {
   static const _provider = AssetImage('assets/images/moonlit/tsukibina-atlas.png');
   ImageStream? _stream;
   ImageStreamListener? _listener;
-  ui.Image? _atlas;
+  ImageInfo? _imageInfo;
 
   @override
   void didChangeDependencies() {
@@ -988,12 +993,19 @@ class _TsukibinaPortraitState extends State<_TsukibinaPortrait> {
     final stream = _provider.resolve(createLocalImageConfiguration(context));
     _stream = stream;
     _listener = ImageStreamListener(
-      (info, _) {
-        if (mounted) setState(() => _atlas = info.image);
-      },
+      _handleImageFrame,
       onError: (_, _) {},
     );
     stream.addListener(_listener!);
+  }
+
+  void _handleImageFrame(ImageInfo info, bool synchronousCall) {
+    final previous = _imageInfo;
+    _imageInfo = info;
+    if (previous != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
+    }
+    if (!synchronousCall && mounted) setState(() {});
   }
 
   @override
@@ -1001,12 +1013,14 @@ class _TsukibinaPortraitState extends State<_TsukibinaPortrait> {
     if (_stream != null && _listener != null) {
       _stream!.removeListener(_listener!);
     }
+    _imageInfo?.dispose();
+    _imageInfo = null;
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final atlas = _atlas;
+    final atlas = _imageInfo?.image;
     if (atlas == null) return const SizedBox.shrink();
     return CustomPaint(painter: _TsukibinaPortraitPainter(atlas));
   }
@@ -1045,59 +1059,64 @@ class _WorldSelectorCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = WorldVisualTheme.of(world);
-    return Tooltip(
-      message: unlocked
-          ? world.tagline
-          : '앞 세계의 마지막 스테이지를 클리어하면 열립니다.',
-      child: Material(
-        color: selected
-            ? theme.accent.withValues(alpha: 0.16)
-            : theme.surface.withValues(alpha: unlocked ? 0.88 : 0.52),
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          key: ValueKey('world-${world.name}'),
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: unlocked,
+      child: Tooltip(
+        message: unlocked
+            ? world.tagline
+            : '앞 세계의 마지막 스테이지를 클리어하면 열립니다.',
+        child: Material(
+          color: selected
+              ? theme.accent.withValues(alpha: 0.16)
+              : theme.surface.withValues(alpha: unlocked ? 0.88 : 0.52),
           borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: selected
-                    ? theme.accent
-                    : unlocked
-                    ? theme.border.withValues(alpha: 0.8)
-                    : PinballStyle.line.withValues(alpha: 0.35),
-                width: selected ? 1.4 : 1,
+          child: InkWell(
+            key: ValueKey('world-${world.name}'),
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: selected
+                      ? theme.accent
+                      : unlocked
+                      ? theme.border.withValues(alpha: 0.8)
+                      : PinballStyle.line.withValues(alpha: 0.35),
+                  width: selected ? 1.4 : 1,
+                ),
               ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                WorldEmblem(world: world, size: 22, locked: !unlocked),
-                const SizedBox(height: 6),
-                Text(
-                  world.label,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: unlocked
-                        ? PinballStyle.text
-                        : PinballStyle.muted.withValues(alpha: 0.65),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  WorldEmblem(world: world, size: 22, locked: !unlocked),
+                  const SizedBox(height: 6),
+                  Text(
+                    world.label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: unlocked
+                          ? PinballStyle.text
+                          : PinballStyle.muted.withValues(alpha: 0.65),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  unlocked ? '★ $stars/9' : '잠금',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: unlocked
-                        ? theme.trimColor
-                        : PinballStyle.muted.withValues(alpha: 0.55),
+                  const SizedBox(height: 3),
+                  Text(
+                    unlocked ? '★ $stars/9' : '잠금',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: unlocked
+                          ? theme.trimColor
+                          : PinballStyle.muted.withValues(alpha: 0.55),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1128,157 +1147,162 @@ class _StageCard extends StatelessWidget {
     final stage = pinballStages[index];
     final theme = WorldVisualTheme.of(stage.world);
     final isBoss = stage.goal == StageGoal.boss;
-    return Material(
-      color: selected
-          ? theme.accent.withValues(alpha: 0.16)
-          : theme.surface.withValues(alpha: unlocked ? 0.9 : 0.58),
-      borderRadius: BorderRadius.circular(13),
-      child: InkWell(
-        key: ValueKey('stage-$index'),
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: unlocked,
+      child: Material(
+        color: selected
+            ? theme.accent.withValues(alpha: 0.16)
+            : theme.surface.withValues(alpha: unlocked ? 0.9 : 0.58),
         borderRadius: BorderRadius.circular(13),
-        onTap: unlocked ? onTap : null,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(13),
-            border: Border.all(
-              color: selected
-                  ? theme.accent
-                  : unlocked
-                  ? theme.border.withValues(alpha: 0.78)
-                  : PinballStyle.line.withValues(alpha: 0.35),
-              width: selected ? 1.4 : 1,
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              // Stage number medallion.
-              Container(
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  color: !unlocked
-                      ? theme.surfaceDeep.withValues(alpha: 0.8)
-                      : selected
-                      ? theme.accent
-                      : theme.surfaceDeep.withValues(alpha: 0.9),
-                  border: Border.all(
-                    color: !unlocked
-                        ? PinballStyle.line.withValues(alpha: 0.4)
-                        : isBoss
-                        ? PinballStyle.gold
-                        : theme.trimColor.withValues(alpha: 0.65),
-                  ),
-                ),
-                child: !unlocked
-                    ? const Icon(
-                        Icons.lock_outline_rounded,
-                        color: PinballStyle.muted,
-                        size: 19,
-                      )
-                    : Text(
-                        stage.number,
-                        style: TextStyle(
-                          fontFamily: 'Rajdhani',
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: selected
-                              ? const Color(0xFF111528)
-                              : isBoss
-                              ? PinballStyle.gold
-                              : PinballStyle.text,
-                        ),
-                      ),
+        child: InkWell(
+          key: ValueKey('stage-$index'),
+          borderRadius: BorderRadius.circular(13),
+          onTap: unlocked ? onTap : null,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(
+                color: selected
+                    ? theme.accent
+                    : unlocked
+                    ? theme.border.withValues(alpha: 0.78)
+                    : PinballStyle.line.withValues(alpha: 0.35),
+                width: selected ? 1.4 : 1,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          stage.title,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            height: 1.35,
-                            color: unlocked
-                                ? PinballStyle.text
-                                : PinballStyle.muted.withValues(alpha: 0.7),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isBoss
-                                ? PinballStyle.gold.withValues(alpha: 0.16)
-                                : theme.surfaceDeep.withValues(alpha: 0.75),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: isBoss
-                                  ? PinballStyle.gold.withValues(alpha: 0.5)
-                                  : theme.border.withValues(alpha: 0.6),
-                            ),
-                          ),
-                          child: Text(
-                            _stageGoalBadge(stage),
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: isBoss
-                                  ? PinballStyle.gold
-                                  : theme.highlight,
-                            ),
-                          ),
-                        ),
-                      ],
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // Stage number medallion.
+                Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    color: !unlocked
+                        ? theme.surfaceDeep.withValues(alpha: 0.8)
+                        : selected
+                        ? theme.accent
+                        : theme.surfaceDeep.withValues(alpha: 0.9),
+                    border: Border.all(
+                      color: !unlocked
+                          ? PinballStyle.line.withValues(alpha: 0.4)
+                          : isBoss
+                          ? PinballStyle.gold
+                          : theme.trimColor.withValues(alpha: 0.65),
                     ),
-                    const SizedBox(height: 6),
-                    if (unlocked)
+                  ),
+                  child: !unlocked
+                      ? const Icon(
+                          Icons.lock_outline_rounded,
+                          color: PinballStyle.muted,
+                          size: 19,
+                        )
+                      : Text(
+                          stage.number,
+                          style: TextStyle(
+                            fontFamily: 'Rajdhani',
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: selected
+                                ? const Color(0xFF111528)
+                                : isBoss
+                                ? PinballStyle.gold
+                                : PinballStyle.text,
+                          ),
+                        ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Wrap(
-                        spacing: 12,
+                        spacing: 8,
                         runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          StarRankRow(stars: stars, size: 15, spacing: 3),
                           Text(
-                            best == 0
-                                ? '첫 기록을 남겨보세요'
-                                : '최고 ${_formatScore(best)}점',
-                            style: const TextStyle(
-                              color: PinballStyle.muted,
-                              fontSize: 11,
-                              height: 1.4,
+                            stage.title,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              height: 1.35,
+                              color: unlocked
+                                  ? PinballStyle.text
+                                  : PinballStyle.muted.withValues(alpha: 0.7),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isBoss
+                                  ? PinballStyle.gold.withValues(alpha: 0.16)
+                                  : theme.surfaceDeep.withValues(alpha: 0.75),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: isBoss
+                                    ? PinballStyle.gold.withValues(alpha: 0.5)
+                                    : theme.border.withValues(alpha: 0.6),
+                              ),
+                            ),
+                            child: Text(
+                              _stageGoalBadge(stage),
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: isBoss
+                                    ? PinballStyle.gold
+                                    : theme.highlight,
+                              ),
                             ),
                           ),
                         ],
-                      )
-                    else
-                      const Text(
-                        '이전 스테이지 클리어 후 열림',
-                        style: TextStyle(
-                          fontSize: 11,
-                          height: 1.4,
-                          color: PinballStyle.muted,
-                        ),
                       ),
-                  ],
+                      const SizedBox(height: 6),
+                      if (unlocked)
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            StarRankRow(stars: stars, size: 15, spacing: 3),
+                            Text(
+                              best == 0
+                                  ? '첫 기록을 남겨보세요'
+                                  : '최고 ${_formatScore(best)}점',
+                              style: const TextStyle(
+                                color: PinballStyle.muted,
+                                fontSize: 11,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        const Text(
+                          '이전 스테이지 클리어 후 열림',
+                          style: TextStyle(
+                            fontSize: 11,
+                            height: 1.4,
+                            color: PinballStyle.muted,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              if (selected && unlocked) ...[
-                const SizedBox(width: 8),
-                ArcadePlayIcon(color: theme.accent, size: 14),
+                if (selected && unlocked) ...[
+                  const SizedBox(width: 8),
+                  ArcadePlayIcon(color: theme.accent, size: 14),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -1537,6 +1561,34 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
     ),
   );
 
+  Color _selectCueColor(BossEncounter boss, WorldVisualTheme theme) =>
+      boss.visible
+      ? switch (boss.shieldState) {
+          BossShieldState.exposed => PinballStyle.gold,
+          BossShieldState.attacking => PinballStyle.coral,
+          BossShieldState.defeated => PinballStyle.gold,
+          BossShieldState.shielded => PinballStyle.muted,
+        }
+      : (_game.gateArmed ? theme.accent : PinballStyle.muted);
+
+  static double _measureTextWidth(
+    BuildContext context,
+    String text,
+    TextStyle style,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
   Widget _buildDashboard(
     BuildContext context,
     bool wide,
@@ -1548,11 +1600,12 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
       final theme = WorldVisualTheme.of(world);
       return wide
           ? _buildWideSidebar(configuration, snapshot, world, theme)
-          : _buildPortraitHeader(configuration, snapshot, world, theme);
+          : _buildPortraitHeader(context, configuration, snapshot, world, theme);
     },
   );
 
   Widget _buildPortraitHeader(
+    BuildContext context,
     RunConfiguration configuration,
     PinballSnapshot snapshot,
     PinballWorld world,
@@ -1570,14 +1623,7 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
     final cueText = boss.visible
         ? _describeBossCue(boss)
         : _game.missionDescription;
-    final cueColor = boss.visible
-        ? switch (boss.shieldState) {
-            BossShieldState.exposed => PinballStyle.gold,
-            BossShieldState.attacking => PinballStyle.coral,
-            BossShieldState.defeated => PinballStyle.gold,
-            BossShieldState.shielded => PinballStyle.muted,
-          }
-        : (_game.gateArmed ? theme.accent : PinballStyle.muted);
+    final cueColor = _selectCueColor(boss, theme);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1641,7 +1687,7 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                 ),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 3),
             _ArcadePauseButton(theme: theme, onPressed: _pauseRun),
           ],
         ),
@@ -1719,50 +1765,13 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
         const SizedBox(height: 5),
         // Row 3: Boss health bar (consistent remaining HP) or mission progress
         if (boss.visible) ...[
-          Row(
-            children: [
-              DiamondOrnament(color: theme.trimColor, size: 6),
-              const SizedBox(width: 6),
-              Text(
-                _shortBossName(world),
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: PinballStyle.text,
-                ),
-              ),
-              const SizedBox(width: 6),
-              ShieldPips(
-                charged: boss.shieldCharge,
-                total: boss.requiredShieldHits,
-                exposed: boss.shieldState == BossShieldState.exposed,
-                accent: theme.accent,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Semantics(
-                  label: '보스 남은 체력 ${snapshot.bossHealth}',
-                  child: HealthBar(
-                    value: bossRemaining,
-                    defeated: snapshot.bossDefeated,
-                    startColor: theme.healthStart,
-                    endColor: theme.healthEnd,
-                    borderColor: theme.trimColor,
-                    height: 10,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                _formatScore(snapshot.bossHealth),
-                style: TextStyle(
-                  fontFamily: 'Rajdhani',
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: theme.trimColor,
-                ),
-              ),
-            ],
+          _buildPortraitBossRow(
+            context: context,
+            world: world,
+            theme: theme,
+            boss: boss,
+            snapshot: snapshot,
+            bossRemaining: bossRemaining,
           ),
         ] else ...[
           Row(
@@ -1806,6 +1815,108 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildPortraitBossRow({
+    required BuildContext context,
+    required PinballWorld world,
+    required WorldVisualTheme theme,
+    required BossEncounter boss,
+    required PinballSnapshot snapshot,
+    required double bossRemaining,
+  }) {
+    const minInlineBar = 96.0;
+    const nameStyle = TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w600,
+      color: PinballStyle.text,
+    );
+    final hpStyle = TextStyle(
+      fontFamily: 'Rajdhani',
+      fontSize: 11.5,
+      fontWeight: FontWeight.w600,
+      color: theme.trimColor,
+    );
+    final bossName = _shortBossName(world);
+    final hpText = _formatScore(snapshot.bossHealth);
+    final bar = Semantics(
+      label: '보스 남은 체력 ${snapshot.bossHealth}',
+      child: HealthBar(
+        key: const ValueKey('journey-boss-health'),
+        value: bossRemaining,
+        defeated: snapshot.bossDefeated,
+        startColor: theme.healthStart,
+        endColor: theme.healthEnd,
+        borderColor: theme.trimColor,
+        height: 10,
+      ),
+    );
+    final pips = ShieldPips(
+      charged: boss.shieldCharge,
+      total: boss.requiredShieldHits,
+      exposed: boss.shieldState == BossShieldState.exposed,
+      accent: theme.accent,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final pipsWidth = boss.requiredShieldHits > 0
+            ? boss.requiredShieldHits * 7.0 +
+                  (boss.requiredShieldHits - 1) * 4.0
+            : 0.0;
+        final fixed =
+            36.0 +
+            pipsWidth +
+            _measureTextWidth(context, bossName, nameStyle) +
+            _measureTextWidth(context, hpText, hpStyle);
+        if (constraints.maxWidth - fixed >= minInlineBar) {
+          return Row(
+            children: [
+              DiamondOrnament(color: theme.trimColor, size: 6),
+              const SizedBox(width: 6),
+              Text(bossName, style: nameStyle),
+              const SizedBox(width: 6),
+              pips,
+              const SizedBox(width: 8),
+              Expanded(child: bar),
+              const SizedBox(width: 6),
+              Text(hpText, style: hpStyle),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DiamondOrnament(color: theme.trimColor, size: 6),
+                    const SizedBox(width: 6),
+                    Text(bossName, style: nameStyle),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    pips,
+                    const SizedBox(width: 6),
+                    Text(hpText, style: hpStyle),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            bar,
+          ],
+        );
+      },
     );
   }
 
@@ -1868,7 +1979,7 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                 ],
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 3),
             _ArcadePauseButton(theme: theme, onPressed: _pauseRun),
           ],
         ),
@@ -1930,6 +2041,10 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                 ringColor: theme.comboRing,
                 fillColor: theme.comboFill,
                 textColor: theme.comboText,
+                label: boss.defeated && !arcade ? '격파' : 'COMBO',
+                labelColor: boss.defeated && !arcade
+                    ? PinballStyle.gold
+                    : PinballStyle.muted,
                 compact: true,
               ),
             ],
@@ -2027,9 +2142,7 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                 style: TextStyle(
                   fontSize: 11,
                   height: 1.5,
-                  color: boss.shieldState == BossShieldState.exposed
-                      ? PinballStyle.gold
-                      : PinballStyle.muted,
+                  color: _selectCueColor(boss, theme),
                 ),
               ),
               if (_game.ballSaveRemaining > 0) ...[
@@ -2270,14 +2383,17 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                                       ),
                                     ),
                                     const SizedBox(height: 4),
-                                    Text(
-                                      '${_formatScore(snapshot.score)}점',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontFamily: 'Rajdhani',
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w700,
-                                        color: theme.scoreOn,
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        '${_formatScore(snapshot.score)}점',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontFamily: 'Rajdhani',
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w700,
+                                          color: theme.scoreOn,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -2299,14 +2415,17 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                                       ),
                                     ),
                                     const SizedBox(height: 4),
-                                    Text(
-                                      '${_game.bestCombo} 콤보',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontFamily: 'Rajdhani',
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w700,
-                                        color: theme.accent,
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        '${_game.bestCombo} 콤보',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontFamily: 'Rajdhani',
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w700,
+                                          color: theme.accent,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -2465,28 +2584,41 @@ class _ArcadePauseButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: '일시정지',
-      child: Material(
-        color: theme.surfaceDeep.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: onPressed,
-          child: Container(
-            width: 38,
-            height: 38,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: theme.trimColor.withValues(alpha: 0.85),
-                width: 1.15,
+    return Semantics(
+      button: true,
+      label: '일시정지',
+      excludeSemantics: true,
+      child: Tooltip(
+        message: '일시정지',
+        excludeFromSemantics: true,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onPressed,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Center(
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: theme.surfaceDeep.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: theme.trimColor.withValues(alpha: 0.85),
+                      width: 1.15,
+                    ),
+                  ),
+                  child: const ArcadePauseIcon(
+                    size: 18,
+                    color: PinballStyle.text,
+                  ),
+                ),
               ),
-            ),
-            child: const ArcadePauseIcon(
-              size: 18,
-              color: PinballStyle.text,
             ),
           ),
         ),
