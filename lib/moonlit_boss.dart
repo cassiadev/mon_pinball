@@ -180,10 +180,38 @@ class MoonlitBoss extends Component {
     double angle,
     double opacity,
   ) {
+    _paintRigPart(canvas, atlas, rig, angle, opacity, _paint);
+  }
+
+  /// Paints Tsukibina's assembled resting pose centered within [size] for UI
+  /// banners without duplicating the atlas rig measurements.
+  static void paintPortrait(Canvas canvas, Size size, Image atlas) {
+    final paint = Paint()..filterQuality = FilterQuality.medium;
+    final scale = math.min(size.width / 23.0, size.height / 18.0);
+    canvas.save();
+    canvas.translate(size.width * 0.5, size.height * 0.44);
+    canvas.scale(scale, scale);
+    _paintRigPart(canvas, atlas, _leftWing, 0, 0.94, paint);
+    _paintRigPart(canvas, atlas, _rightWing, 0, 0.94, paint);
+    _paintRigPart(canvas, atlas, _skirt, 0, 1, paint);
+    _paintRigPart(canvas, atlas, _body, 0, 1, paint);
+    _paintRigPart(canvas, atlas, _leftSleeve, 0, 1, paint);
+    _paintRigPart(canvas, atlas, _rightSleeve, 0, 1, paint);
+    canvas.restore();
+  }
+
+  static void _paintRigPart(
+    Canvas canvas,
+    Image atlas,
+    _Rig rig,
+    double angle,
+    double opacity,
+    Paint paint,
+  ) {
     canvas.save();
     canvas.translate(rig.attachment.dx, rig.attachment.dy);
     canvas.rotate(rig.restAngle + angle);
-    _paint.color = Color.fromRGBO(255, 255, 255, opacity);
+    paint.color = Color.fromRGBO(255, 255, 255, opacity);
     final scale = rig.unitsPerPixel;
     canvas.drawImageRect(
       atlas,
@@ -194,7 +222,7 @@ class MoonlitBoss extends Component {
         rig.crop.width * scale,
         rig.crop.height * scale,
       ),
-      _paint,
+      paint,
     );
     canvas.restore();
   }

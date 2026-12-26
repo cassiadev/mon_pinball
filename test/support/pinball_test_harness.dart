@@ -104,6 +104,8 @@ Future<void> loadPinballGameArt(
       game.images.load('moonlit/garden.png'),
       game.images.load('journey/neon-sentinel.png'),
       game.images.load('journey/abyss-guardian.png'),
+      game.images.load('journey/neon-backplate.png'),
+      game.images.load('journey/abyss-backplate.png'),
       Flame.images.load('moonlit/tsukibina-atlas.png'),
     ]);
   });
