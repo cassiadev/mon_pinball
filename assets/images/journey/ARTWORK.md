@@ -8,6 +8,14 @@ imported. The original outputs remain in the Codex generated-images directory.
   Source: `exec-1f1823d7-a520-42ee-9398-76051d9a16a2.png`.
 - `abyss-guardian.png`: teal/indigo/brass sea guardian with six ornate tentacles.
   Source: `exec-c24eb059-75b7-4649-999b-1f8ee63b8a2e.png`.
+- `neon-backplate.png`: opaque 960 × 1706 static midnight cyber-cathedral backplate
+  generated on 2026-12-26 with Nano Banana matching `garden.png`'s symmetrical
+  margin framing and `neon-sentinel.png`'s midnight-navy/brass/cyan/violet palette;
+  no text, UI, characters, or pinball objects.
+- `abyss-backplate.png`: opaque 960 × 1706 static sunken temple backplate
+  generated on 2026-12-26 with Nano Banana matching `garden.png`'s symmetrical
+  margin framing and `abyss-guardian.png`'s deep-teal/antique-bronze/coral palette;
+  no text, UI, characters, or pinball objects.
 
 `JourneyBoss` draws sprites at a uniform scale about their measured reactor/pearl
 anchor. Motion, recoil, turbines, fins, tendrils, bubbles, pressure rings and gate
