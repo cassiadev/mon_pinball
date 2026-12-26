@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'pinball_game.dart';
 import 'pinball_progress.dart';
+import 'pinball_style.dart';
 
 /// A yielding leaf: the picture and the bounded physical hinge turn together.
 class GardenPetalFlap extends BodyComponent<MonPinballGame> {
@@ -78,19 +79,23 @@ class GardenPetalFlap extends BodyComponent<MonPinballGame> {
   void render(Canvas canvas) {
     if (!body.isActive) return;
     const bounds = Rect.fromLTRB(-1.75, -0.28, 1.75, 0.28);
+    final capsule = RRect.fromRectAndRadius(bounds, const Radius.circular(0.28));
     canvas.drawRRect(
-      RRect.fromRectAndRadius(bounds, const Radius.circular(0.28)),
-      Paint()..color = const Color(0xFF76C9AE),
+      capsule.shift(const Offset(0, 0.14)),
+      Paint()..color = const Color(0xCC020612),
     );
     canvas.drawRRect(
-      RRect.fromRectAndRadius(bounds, const Radius.circular(0.28)),
-      Paint()
-        ..color = const Color(0xFFE8D99D)
+      capsule,
+      PinballStyle.createLensPaint(bounds, const Color(0xFF6CD3B5), 0.1),
+    );
+    canvas.drawRRect(
+      capsule,
+      PinballStyle.createMetalPaint(bounds)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.06,
+        ..strokeWidth = 0.07,
     );
     final vein = Paint()
-      ..color = const Color(0xFF285C57)
+      ..color = const Color(0xFF1F504C)
       ..strokeWidth = 0.055;
     canvas.drawLine(const Offset(-1.55, 0), const Offset(1.55, 0), vein);
     for (final x in [-1.1, -0.6, 0.6, 1.1]) {
@@ -99,13 +104,15 @@ class GardenPetalFlap extends BodyComponent<MonPinballGame> {
     }
     canvas.drawCircle(
       Offset.zero,
-      0.26,
-      Paint()..color = const Color(0xFFE5C77D),
+      0.3,
+      PinballStyle.createMetalPaint(
+        Rect.fromCircle(center: Offset.zero, radius: 0.3),
+      ),
     );
     canvas.drawCircle(
       Offset.zero,
-      0.11,
-      Paint()..color = const Color(0xFF31534E),
+      0.13,
+      Paint()..color = const Color(0xFF1E3738),
     );
   }
 
@@ -185,19 +192,36 @@ class GardenLotusScoop extends Component with HasGameReference<MonPinballGame> {
     if (!isActive) return;
     canvas.save();
     canvas.translate(center.x, center.y);
+    canvas.drawCircle(
+      const Offset(0, 0.14),
+      1.62,
+      Paint()..color = const Color(0x99020612),
+    );
     for (var petal = 0; petal < 8; petal++) {
       canvas.save();
       canvas.rotate(petal * math.pi / 4);
+      final oval = Rect.fromCenter(
+        center: const Offset(0, -0.92),
+        width: isHolding ? 0.6 : 0.86,
+        height: isHolding ? 1.08 : 1.46,
+      );
       canvas.drawOval(
-        Rect.fromCenter(
-          center: const Offset(0, -0.92),
-          width: isHolding ? 0.58 : 0.85,
-          height: isHolding ? 1.05 : 1.45,
-        ),
+        oval,
         Paint()
-          ..color = petal.isEven
-              ? const Color(0xFFE89CCB)
-              : const Color(0xFFB37BAA),
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: petal.isEven
+                ? const [Color(0xFFFFCBEB), Color(0xFFD678B8)]
+                : const [Color(0xFFD8A0DB), Color(0xFF7B4C94)],
+          ).createShader(oval),
+      );
+      canvas.drawOval(
+        oval,
+        Paint()
+          ..color = const Color(0x66FFE4A8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.04,
       );
       canvas.restore();
     }
@@ -205,28 +229,31 @@ class GardenLotusScoop extends Component with HasGameReference<MonPinballGame> {
       Offset.zero,
       1.05,
       Paint()
-        ..color = const Color(0xFF315C65)
-        ..style = PaintingStyle.fill,
+        ..shader = const RadialGradient(
+          colors: [Color(0xFF427C85), Color(0xFF17313D)],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: 1.05)),
     );
     canvas.drawCircle(
       Offset.zero,
       1.05,
-      Paint()
-        ..color = const Color(0xFFFFE3A8)
+      PinballStyle.createMetalPaint(
+        Rect.fromCircle(center: Offset.zero, radius: 1.05),
+      )
         ..style = PaintingStyle.stroke
-        ..strokeWidth = isHolding ? 0.14 : 0.06,
+        ..strokeWidth = isHolding ? 0.14 : 0.08,
     );
     canvas.drawArc(
-      Rect.fromCircle(center: Offset.zero, radius: 0.85),
+      Rect.fromCircle(center: Offset.zero, radius: 0.82),
       -math.pi / 2,
-      math.pi * 2 * (isHolding ? _holdRemaining / 0.3 : 0.15),
+      math.pi * 2 * (isHolding ? _holdRemaining / 0.3 : 0.18),
       false,
       Paint()
         ..color = const Color(0xFFFFE9B5)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.12,
+        ..strokeWidth = 0.11
+        ..strokeCap = StrokeCap.round,
     );
-    final ripple = 1.8 + math.sin(_elapsed * 2) * 0.12;
+    final ripple = 1.85 + math.sin(_elapsed * 2) * 0.12;
     canvas.drawArc(
       Rect.fromCircle(center: Offset.zero, radius: ripple),
       0.2,
@@ -301,29 +328,45 @@ class NeonBoostRail extends Component with HasGameReference<MonPinballGame> {
   @override
   void render(Canvas canvas) {
     if (!isActive) return;
+    const theme = WorldVisualTheme.neon;
     canvas.save();
     canvas.translate(start.x, start.y);
     canvas.rotate(_angle);
+    final frame = RRect.fromRectAndRadius(_region, const Radius.circular(0.32));
     canvas.drawRRect(
-      RRect.fromRectAndRadius(_region, const Radius.circular(0.3)),
-      Paint()..color = const Color(0x55235F76),
+      frame,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [
+            const Color(0x700E2E42),
+            Color.lerp(const Color(0x881A566E), const Color(0xAA78FFF5), _flash)!,
+          ],
+        ).createShader(_region),
     );
     final edge = Paint()
-      ..color = Color.lerp(const Color(0xFF46DAD3), Colors.white, _flash)!
+      ..color = Color.lerp(const Color(0xFF5CEAE4), Colors.white, _flash)!
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.07;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(_region, const Radius.circular(0.3)),
-      edge,
-    );
+      ..strokeWidth = 0.08
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawRRect(frame, edge);
+    for (final x in [_region.left + 0.16, _region.right - 0.16]) {
+      canvas.drawLine(
+        Offset(x, _region.top + 0.05),
+        Offset(x, _region.bottom - 0.05),
+        theme.createMetalPaint(_region)..strokeWidth = 0.14,
+      );
+    }
     final offset = (_elapsed * 1.8) % 1.1;
     for (var x = offset; x < _length; x += 1.1) {
       canvas.drawPath(
         Path()
-          ..moveTo(x - 0.3, -0.4)
-          ..lineTo(x + 0.15, 0)
-          ..lineTo(x - 0.3, 0.4),
-        edge,
+          ..moveTo(x - 0.32, -0.42)
+          ..lineTo(x + 0.16, 0)
+          ..lineTo(x - 0.32, 0.42),
+        edge..strokeWidth = 0.085,
       );
     }
     canvas.restore();
@@ -363,33 +406,67 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
   void render(Canvas canvas) {
     if (!isActive) return;
     final warning = _elapsed % 3 > 2.4;
+    final frame = RRect.fromRectAndRadius(region, const Radius.circular(0.65));
     canvas.drawRRect(
-      RRect.fromRectAndRadius(region, const Radius.circular(0.6)),
-      Paint()..color = const Color(0x222B9FB8),
+      frame,
+      Paint()
+        ..shader = LinearGradient(
+          begin: _direction > 0 ? Alignment.centerLeft : Alignment.centerRight,
+          end: _direction > 0 ? Alignment.centerRight : Alignment.centerLeft,
+          colors: const [Color(0x16247C94), Color(0x3636B8C9)],
+        ).createShader(region),
+    );
+    canvas.drawRRect(
+      frame,
+      Paint()
+        ..color = WorldVisualTheme.abyss.trimColor.withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.055,
     );
     final flow = Paint()
-      ..color = warning ? const Color(0xFFD6E8A5) : const Color(0xFF61BACB)
+      ..color = warning ? const Color(0xFFFFE59D) : const Color(0xFF72E2E6)
       ..strokeWidth = 0.065
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+    final glowFlow = Paint()
+      ..color = (warning ? const Color(0xFFFFE59D) : const Color(0xFF4ECBC8))
+          .withValues(alpha: 0.22)
+      ..strokeWidth = 0.22
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;
     for (var row = 0; row < 3; row++) {
       final y = 27.3 + row * 1.5;
       for (var col = 0; col < 4; col++) {
         final x = 10.6 + (col * 1.9 + _elapsed * _direction) % 6.8;
-        canvas.drawPath(
-          Path()
-            ..moveTo(x - _direction * 0.55, y)
-            ..lineTo(x + _direction * 0.3, y)
-            ..moveTo(x, y - 0.22)
-            ..lineTo(x + _direction * 0.3, y)
-            ..lineTo(x, y + 0.22),
-          flow,
-        );
+        final wave = Path()
+          ..moveTo(x - _direction * 0.52, y)
+          ..quadraticBezierTo(
+            x - _direction * 0.14,
+            y - 0.14,
+            x + _direction * 0.28,
+            y,
+          )
+          ..moveTo(x - _direction * 0.02, y - 0.22)
+          ..lineTo(x + _direction * 0.3, y)
+          ..lineTo(x - _direction * 0.02, y + 0.22);
+        canvas.drawPath(wave, glowFlow);
+        canvas.drawPath(wave, flow);
       }
     }
     final remaining = 1 - (_elapsed % 3) / 3;
     canvas.drawLine(
-      const Offset(10.4, 31.15),
-      Offset(10.4 + 7.2 * remaining, 31.15),
+      const Offset(10.5, 31.12),
+      const Offset(17.5, 31.12),
+      Paint()
+        ..color = const Color(0x66061822)
+        ..strokeWidth = 0.12
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      const Offset(10.5, 31.12),
+      Offset(10.5 + 7.0 * remaining, 31.12),
       flow..strokeWidth = 0.1,
     );
   }

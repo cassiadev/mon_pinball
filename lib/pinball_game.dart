@@ -131,6 +131,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
   bool get stageCleared => _stageCleared;
   int get stageStars => _stageStars;
   double get ballSaveRemaining => _ballSaveRemaining;
+  bool get hasLaunchedOnce => _hasLaunchedOnce;
   bool get isGateMission =>
       configuration?.mode == PinballMode.stage &&
       (configuration!.stage.goal == StageGoal.bloom ||
@@ -235,6 +236,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
   bool _gateArmed = false;
   bool _pendingStageClear = false;
   bool _saveAvailable = true;
+  bool _hasLaunchedOnce = false;
   double _hudElapsed = 0;
   double _nudgeCooldown = 0;
 
@@ -336,9 +338,17 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
       if (configuration != null) ...[
         images.load('journey/neon-sentinel.png'),
         images.load('journey/abyss-guardian.png'),
+        images.load('journey/neon-backplate.png'),
+        images.load('journey/abyss-backplate.png'),
       ],
     ]);
-    world.add(MoonlitTable(art.first));
+    world.add(
+      MoonlitTable(
+        art.first,
+        shouldRender: () =>
+            configuration == null || currentWorld == PinballWorld.garden,
+      ),
+    );
     if (configuration != null) world.add(JourneyTable());
     world.add(TableTrim());
     world.add(
@@ -685,6 +695,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
     // The head snaps back to the lane floor and strikes the ball from there.
     _ball.body.setTransform(launchPosition, 0);
     _ball.launch(power);
+    _hasLaunchedOnce = true;
     if (_bossEnabled) boss.start();
     if (configuration != null && _saveAvailable) {
       _ballSaveRemaining = configuration!.difficulty.ballSaveSeconds;
@@ -799,6 +810,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
     _arcadeBossesDefeated = 0;
     _ballSaveRemaining = 0;
     _saveAvailable = true;
+    _hasLaunchedOnce = false;
     _nudgeCooldown = 0;
     setLeftFlipper(false);
     setRightFlipper(false);
@@ -1129,7 +1141,7 @@ class EncounterLaneGate extends BodyComponent<MonPinballGame> {
 }
 
 /// The outline shares the exact center and radius used by the hit sensor.
-class BossWeakPoint extends Component {
+class BossWeakPoint extends Component with HasGameReference<MonPinballGame> {
   BossWeakPoint(this.boss) : super(priority: 40);
 
   final BossEncounter boss;
@@ -1138,29 +1150,107 @@ class BossWeakPoint extends Component {
   void render(Canvas canvas) {
     if (!boss.visible || boss.defeated) return;
     final center = boss.position.toOffset();
+    final theme = WorldVisualTheme.of(game.currentWorld);
     if (boss.usesShield && boss.shieldState != BossShieldState.exposed) {
+      final shieldColor = boss.laneSealed ? PinballStyle.coral : theme.accent;
+      final barrierRect = Rect.fromCenter(
+        center: center - const Offset(0, 0.55),
+        width: 6.8,
+        height: 10.4,
+      );
       canvas.drawOval(
-        Rect.fromCenter(
-          center: center - const Offset(0, 0.6),
-          width: 6.6,
-          height: 10.5,
-        ),
+        barrierRect,
         Paint()
-          ..color = (boss.laneSealed ? PinballStyle.red : PinballStyle.cyan)
-              .withValues(alpha: 0.65)
+          ..color = shieldColor.withValues(alpha: 0.14)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.42,
+      );
+      final hex = Path();
+      final hexCenter = barrierRect.center;
+      const rx = 3.55;
+      const ry = 5.3;
+      for (var i = 0; i < 6; i++) {
+        final angle = -math.pi / 2 + i * math.pi / 3;
+        final p = Offset(
+          hexCenter.dx + math.cos(angle) * rx,
+          hexCenter.dy + math.sin(angle) * ry,
+        );
+        if (i == 0) {
+          hex.moveTo(p.dx, p.dy);
+        } else {
+          hex.lineTo(p.dx, p.dy);
+        }
+      }
+      hex.close();
+      canvas.drawPath(
+        hex,
+        Paint()
+          ..color = shieldColor.withValues(alpha: 0.42)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.08,
+      );
+      canvas.drawOval(
+        barrierRect,
+        Paint()
+          ..color = shieldColor.withValues(alpha: 0.72)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 0.1,
       );
+      // Shield charge pips around the lower rim of the barrier.
+      final total = boss.requiredShieldHits;
+      for (var i = 0; i < total; i++) {
+        final t = total <= 1 ? 0.5 : i / (total - 1);
+        final angle = math.pi * (0.28 + t * 0.44);
+        final pip = Offset(
+          hexCenter.dx + math.cos(angle) * 3.4,
+          hexCenter.dy + math.sin(angle) * 5.2,
+        );
+        final lit = i < boss.shieldCharge;
+        canvas.drawCircle(
+          pip,
+          lit ? 0.28 : 0.2,
+          Paint()
+            ..color = lit
+                ? PinballStyle.gold
+                : shieldColor.withValues(alpha: 0.35),
+        );
+        if (lit) {
+          canvas.drawCircle(
+            pip,
+            0.12,
+            Paint()..color = Colors.white,
+          );
+        }
+      }
       return;
     }
     canvas.drawCircle(
       center,
       boss.weakPointRadius,
       Paint()
-        ..color = PinballStyle.gold.withValues(alpha: 0.42)
+        ..color = PinballStyle.gold.withValues(alpha: boss.usesShield ? 0.85 : 0.42)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.055,
+        ..strokeWidth = boss.usesShield ? 0.1 : 0.055,
     );
+    if (boss.usesShield) {
+      final pulse = 1 + math.sin(boss.poseTime * 8) * 0.1;
+      final outer = boss.weakPointRadius * 1.48 * pulse;
+      final bracket = Paint()
+        ..color = const Color(0xFFFFE59B).withValues(alpha: 0.8)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.085
+        ..strokeCap = StrokeCap.round;
+      for (var i = 0; i < 4; i++) {
+        final start = i * math.pi / 2 + 0.35;
+        canvas.drawArc(
+          Rect.fromCircle(center: center, radius: outer),
+          start,
+          math.pi / 2 - 0.7,
+          false,
+          bracket,
+        );
+      }
+    }
     final glint = Paint()
       ..color = PinballStyle.gold.withValues(alpha: 0.8)
       ..strokeWidth = 0.045;
@@ -1277,12 +1367,25 @@ class TableWall extends BodyComponent<MonPinballGame> {
 
   // Widening translucent strokes stand in for a blurred glow, which would
   // cost a board-sized offscreen pass every frame.
-  static final _layers = [
-    _createStrokePaint(PinballStyle.neon.withValues(alpha: 0.1), 0.62),
-    _createStrokePaint(PinballStyle.neon.withValues(alpha: 0.22), 0.36),
-    _createStrokePaint(PinballStyle.neon, 0.13),
-    _createStrokePaint(const Color(0xFFE7ECFF), 0.04),
+  static List<Paint> _buildTubeLayers(Color outer, Color core) => [
+    _createStrokePaint(outer.withValues(alpha: 0.1), 0.62),
+    _createStrokePaint(outer.withValues(alpha: 0.22), 0.36),
+    _createStrokePaint(outer, 0.13),
+    _createStrokePaint(core, 0.04),
   ];
+
+  static final _layers = _buildTubeLayers(
+    PinballStyle.neon,
+    const Color(0xFFE7ECFF),
+  );
+  static final _neonLayers = _buildTubeLayers(
+    WorldVisualTheme.neon.railColor,
+    WorldVisualTheme.neon.railCore,
+  );
+  static final _abyssLayers = _buildTubeLayers(
+    WorldVisualTheme.abyss.railColor,
+    WorldVisualTheme.abyss.railCore,
+  );
   static final _shadow = _createStrokePaint(const Color(0xCC020612), 0.42);
 
   @override
@@ -1291,7 +1394,12 @@ class TableWall extends BodyComponent<MonPinballGame> {
     canvas.translate(0, 0.1);
     canvas.drawPath(_path, _shadow);
     canvas.restore();
-    for (final layer in _layers) {
+    final layers = switch (game.currentWorld) {
+      PinballWorld.garden => _layers,
+      PinballWorld.neon => _neonLayers,
+      PinballWorld.abyss => _abyssLayers,
+    };
+    for (final layer in layers) {
       canvas.drawPath(_path, layer);
     }
   }
@@ -1826,6 +1934,13 @@ class Flipper extends BodyComponent<MonPinballGame> {
         clockwise: isLeft,
       )
       ..close();
+    final world = game.currentWorld;
+    final theme = WorldVisualTheme.of(world);
+    final bladeColor = switch (world) {
+      PinballWorld.garden => PinballStyle.cyan,
+      PinballWorld.neon => const Color(0xFF42C8E8),
+      PinballWorld.abyss => const Color(0xFF3EAFA8),
+    };
     canvas.drawPath(
       shape.shift(const Offset(0, 0.16)),
       Paint()..color = const Color(0xDD000000),
@@ -1834,14 +1949,14 @@ class Flipper extends BodyComponent<MonPinballGame> {
       shape,
       PinballStyle.createLensPaint(
         shape.getBounds(),
-        PinballStyle.cyan,
+        bladeColor,
         isPressed ? 0.5 : 0,
       ),
     );
     canvas.drawPath(
       shape,
       Paint()
-        ..color = PinballStyle.gold
+        ..color = theme.trimColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.08,
     );
@@ -1853,23 +1968,69 @@ class Flipper extends BodyComponent<MonPinballGame> {
         ..strokeWidth = 0.06
         ..strokeCap = StrokeCap.round,
     );
-    _drawGoldStud(canvas, tip, 0.3);
-    // Gold mon cap with a five-petal flower over the pivot.
-    _drawGoldStud(canvas, Offset.zero, 0.64);
-    canvas.drawCircle(
-      Offset.zero,
-      0.48,
-      Paint()..color = const Color(0xFF1A1733),
-    );
-    for (var i = 0; i < 5; i++) {
-      final a = -math.pi / 2 + i * math.pi * 2 / 5;
+    if (world == PinballWorld.garden) {
+      _drawGoldStud(canvas, tip, 0.3);
+      // Gold mon cap with a five-petal flower over the pivot.
+      _drawGoldStud(canvas, Offset.zero, 0.64);
       canvas.drawCircle(
-        Offset(math.cos(a), math.sin(a)) * 0.2,
-        0.13,
-        Paint()..color = PinballStyle.text,
+        Offset.zero,
+        0.48,
+        Paint()..color = const Color(0xFF1A1733),
+      );
+      for (var i = 0; i < 5; i++) {
+        final a = -math.pi / 2 + i * math.pi * 2 / 5;
+        canvas.drawCircle(
+          Offset(math.cos(a), math.sin(a)) * 0.2,
+          0.13,
+          Paint()..color = PinballStyle.text,
+        );
+      }
+      canvas.drawCircle(Offset.zero, 0.08, Paint()..color = PinballStyle.gold);
+    } else if (world == PinballWorld.neon) {
+      _drawThemedPinStud(canvas, tip, 0.3, theme);
+      _drawThemedPinStud(canvas, Offset.zero, 0.64, theme);
+      canvas.drawCircle(
+        Offset.zero,
+        0.48,
+        Paint()..color = const Color(0xFF0A1D33),
+      );
+      final hex = Path();
+      for (var i = 0; i < 6; i++) {
+        final a = -math.pi / 2 + i * math.pi / 3;
+        final p = Offset(math.cos(a), math.sin(a)) * 0.32;
+        if (i == 0) {
+          hex.moveTo(p.dx, p.dy);
+        } else {
+          hex.lineTo(p.dx, p.dy);
+        }
+      }
+      hex.close();
+      canvas.drawPath(
+        hex,
+        Paint()
+          ..color = theme.accent
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.08,
+      );
+      canvas.drawCircle(Offset.zero, 0.14, Paint()..color = theme.secondary);
+    } else {
+      _drawThemedPinStud(canvas, tip, 0.3, theme);
+      _drawThemedPinStud(canvas, Offset.zero, 0.64, theme);
+      canvas.drawCircle(
+        Offset.zero,
+        0.48,
+        Paint()..color = const Color(0xFF0A2430),
+      );
+      canvas.drawCircle(
+        Offset.zero,
+        0.3,
+        Paint()
+          ..shader = const RadialGradient(
+            center: Alignment(-0.35, -0.35),
+            colors: [Colors.white, Color(0xFF9DF7EE), Color(0xFF3E8E9E)],
+          ).createShader(Rect.fromCircle(center: Offset.zero, radius: 0.3)),
       );
     }
-    canvas.drawCircle(Offset.zero, 0.08, Paint()..color = PinballStyle.gold);
   }
 }
 
@@ -1959,7 +2120,7 @@ class PinballBall extends BodyComponent<MonPinballGame> with ContactCallbacks {
 }
 
 /// The plunger housing below the lane floor, with charge ticks above it.
-class LauncherView extends Component {
+class LauncherView extends Component with HasGameReference<MonPinballGame> {
   LauncherView() : super(priority: 15);
 
   double charge = 0;
@@ -1967,6 +2128,11 @@ class LauncherView extends Component {
   @override
   void render(Canvas canvas) {
     const lane = MonPinballGame.launchLane;
+    final world = game.currentWorld;
+    final theme = WorldVisualTheme.of(world);
+    final tickColor = world == PinballWorld.garden
+        ? PinballStyle.cyan
+        : theme.accent;
     final x = lane.center.dx;
     for (var tick = 0; tick < 5; tick++) {
       final lit = charge * 5 > tick;
@@ -1974,7 +2140,7 @@ class LauncherView extends Component {
         Offset(x - 0.42, lane.bottom - 1.8 - tick * 0.9),
         Offset(x + 0.42, lane.bottom - 1.8 - tick * 0.9),
         Paint()
-          ..color = PinballStyle.cyan.withValues(alpha: lit ? 0.95 : 0.3)
+          ..color = tickColor.withValues(alpha: lit ? 0.95 : 0.3)
           ..strokeWidth = 0.14,
       );
     }
@@ -1993,7 +2159,7 @@ class LauncherView extends Component {
     canvas.drawRRect(capsule, Paint()..color = const Color(0xFF070B1A));
     canvas.drawRRect(
       capsule,
-      PinballStyle.createMetalPaint(housing)
+      theme.createMetalPaint(housing)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.16,
     );
@@ -2026,7 +2192,7 @@ class LauncherView extends Component {
       Paint()
         ..color = Color.lerp(
           const Color(0xFFC9D3E6),
-          PinballStyle.cyan,
+          tickColor,
           charge * 0.5,
         )!
         ..style = PaintingStyle.stroke
@@ -2034,7 +2200,7 @@ class LauncherView extends Component {
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(base, const Radius.circular(0.1)),
-      PinballStyle.createMetalPaint(base),
+      theme.createMetalPaint(base),
     );
     final head = Rect.fromLTWH(x - 0.72, headTop - 0.04, 1.44, 0.66);
     canvas.drawRRect(
@@ -2045,7 +2211,7 @@ class LauncherView extends Component {
         bottomLeft: const Radius.circular(0.12),
         bottomRight: const Radius.circular(0.12),
       ),
-      PinballStyle.createMetalPaint(head),
+      theme.createMetalPaint(head),
     );
   }
 }
@@ -2095,5 +2261,28 @@ void _drawGoldStud(Canvas canvas, Offset center, double radius) {
     center - Offset(radius, radius) * 0.3,
     radius * 0.25,
     Paint()..color = Colors.white.withValues(alpha: 0.55),
+  );
+}
+
+void _drawThemedPinStud(
+  Canvas canvas,
+  Offset center,
+  double radius,
+  WorldVisualTheme theme,
+) {
+  final bounds = Rect.fromCircle(center: center, radius: radius);
+  canvas.drawCircle(center, radius, theme.createMetalPaint(bounds));
+  canvas.drawCircle(
+    center,
+    radius,
+    Paint()
+      ..color = theme.surfaceDeep
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = radius * 0.16,
+  );
+  canvas.drawCircle(
+    center - Offset(radius, radius) * 0.3,
+    radius * 0.25,
+    Paint()..color = Colors.white.withValues(alpha: 0.5),
   );
 }

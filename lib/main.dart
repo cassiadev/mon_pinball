@@ -143,8 +143,8 @@ class _PinballScreenState extends State<PinballScreen> {
   }
 }
 
-/// The garden plate behind the whole screen; wisteria and lanterns frame the
-/// table as in the mockup. It reuses the texture the game already decoded.
+/// The illustrated world plate behind the whole screen; scenery frames the
+/// table across all three worlds using the textures the game already decoded.
 class _GardenBackdrop extends StatelessWidget {
   const _GardenBackdrop({required this.game});
 
@@ -157,45 +157,57 @@ class _GardenBackdrop extends StatelessWidget {
     if (game.configuration != null) {
       return ValueListenableBuilder(
         valueListenable: game.hud,
-        builder: (context, _, child) => game.currentWorld == PinballWorld.garden
-            ? child!
-            : DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0, -0.5),
-                    radius: 1.2,
-                    colors: game.currentWorld == PinballWorld.neon
-                        ? const [Color(0xFF123D46), Color(0xFF080D20)]
-                        : const [Color(0xFF172D52), Color(0xFF050B18)],
-                  ),
-                ),
-              ),
-        child: _buildGarden(),
+        builder: (context, _, _) => _buildWorldPlate(game.currentWorld),
       );
     }
-    return _buildGarden();
+    return _buildPlate(_key, const Color(0x7A050817));
   }
 
-  Widget _buildGarden() {
-    if (game.images.containsKey(_key)) {
-      return _buildBackdrop(game.images.fromCache(_key));
-    }
-    return FutureBuilder<ui.Image>(
-      future: game.images.load(_key),
-      builder: (context, snapshot) => snapshot.hasData
-          ? _buildBackdrop(snapshot.data!)
-          : const ColoredBox(color: PinballStyle.background),
+  Widget _buildWorldPlate(PinballWorld world) {
+    final theme = WorldVisualTheme.of(world);
+    return _buildPlate(
+      theme.backplateAsset,
+      theme.backdropDim,
+      fallbackColors: theme.backdropGradient,
     );
   }
 
-  Widget _buildBackdrop(ui.Image image) =>
-      CustomPaint(painter: _BackdropPainter(image));
+  Widget _buildPlate(
+    String key,
+    Color dimColor, {
+    List<Color>? fallbackColors,
+  }) {
+    if (game.images.containsKey(key)) {
+      return _buildBackdrop(game.images.fromCache(key), dimColor);
+    }
+    final fallback = fallbackColors == null
+        ? const ColoredBox(color: PinballStyle.background)
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: const Alignment(0, -0.5),
+                radius: 1.2,
+                colors: fallbackColors,
+              ),
+            ),
+          );
+    return FutureBuilder<ui.Image>(
+      future: game.images.load(key),
+      builder: (context, snapshot) => snapshot.hasData
+          ? _buildBackdrop(snapshot.data!, dimColor)
+          : fallback,
+    );
+  }
+
+  Widget _buildBackdrop(ui.Image image, Color dimColor) =>
+      CustomPaint(painter: _BackdropPainter(image, dimColor));
 }
 
 class _BackdropPainter extends CustomPainter {
-  const _BackdropPainter(this.image);
+  const _BackdropPainter(this.image, this.dimColor);
 
   final ui.Image image;
+  final Color dimColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -210,16 +222,13 @@ class _BackdropPainter extends CustomPainter {
       Alignment.center.inscribe(fitted.destination, bounds),
       Paint()
         ..filterQuality = FilterQuality.medium
-        ..colorFilter = const ColorFilter.mode(
-          Color(0x7A050817),
-          BlendMode.srcATop,
-        ),
+        ..colorFilter = ColorFilter.mode(dimColor, BlendMode.srcATop),
     );
   }
 
   @override
   bool shouldRepaint(_BackdropPainter oldDelegate) =>
-      image != oldDelegate.image;
+      image != oldDelegate.image || dimColor != oldDelegate.dimColor;
 }
 
 /// Routes touch input within the game viewport and labels the controls on
@@ -265,7 +274,19 @@ class _PinballHudState extends State<PinballHud> {
         );
         return Stack(
           children: [
-            Positioned.fill(child: _TableLabels(size: constraints.biggest)),
+            Positioned.fill(
+              child: widget.game.configuration == null
+                  ? _TableLabels(size: constraints.biggest)
+                  : ValueListenableBuilder<PinballSnapshot>(
+                      valueListenable: widget.game.hud,
+                      builder: (context, _, child) => AnimatedOpacity(
+                        opacity: widget.game.hasLaunchedOnce ? 0.0 : 1.0,
+                        duration: const Duration(milliseconds: 280),
+                        child: child,
+                      ),
+                      child: _TableLabels(size: constraints.biggest),
+                    ),
+            ),
             Positioned.fill(
               child: widget.game.configuration == null
                   ? input

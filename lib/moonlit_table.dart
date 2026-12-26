@@ -4,11 +4,13 @@ import 'dart:ui' as ui;
 import 'package:flame/components.dart';
 import 'package:flutter/material.dart';
 
+import 'pinball_game.dart';
+import 'pinball_progress.dart';
 import 'pinball_style.dart';
 
 /// Static garden art contains no collision objects: physics stays independent.
 class MoonlitTable extends Component {
-  MoonlitTable(this.garden) : super(priority: -100);
+  MoonlitTable(this.garden, {this.shouldRender}) : super(priority: -100);
 
   static const double centerX = 14;
   static const moonCenter = Offset(centerX, 36.8);
@@ -21,6 +23,7 @@ class MoonlitTable extends Component {
   );
 
   final ui.Image garden;
+  final bool Function()? shouldRender;
 
   /// The static art, pre-rendered at screen resolution. Redrawing the garden
   /// plate, shading, guides and frame from scratch every frame cost several
@@ -36,6 +39,7 @@ class MoonlitTable extends Component {
 
   @override
   void render(Canvas canvas) {
+    if (shouldRender != null && !shouldRender!()) return;
     final view = WidgetsBinding.instance.platformDispatcher.implicitView;
     // Device pixels per board unit at the current camera zoom.
     final scale = canvas.getTransform()[0] * (view?.devicePixelRatio ?? 1);
@@ -168,12 +172,35 @@ class MoonlitTable extends Component {
   }
 }
 
-/// Gold trim above the walls: the crest arch and the rail rivets.
-class TableTrim extends Component {
+/// World-themed trim above the walls: crest arch, rail rivets, and lane cap.
+class TableTrim extends Component with HasGameReference<MonPinballGame> {
   TableTrim() : super(priority: -8);
+
+  static const _rivets = [
+    Offset(1.1, 17.5),
+    Offset(1.1, 24.7),
+    Offset(1.1, 28.2),
+    Offset(1.1, 40.6),
+    Offset(26.9, 17.5),
+    Offset(26.9, 24.7),
+    Offset(26.9, 35.3),
+    Offset(2.2, 2.4),
+    Offset(25.8, 2.4),
+    Offset(7.2, 0.6),
+    Offset(20.8, 0.6),
+  ];
 
   @override
   void render(Canvas canvas) {
+    final world = game.currentWorld;
+    if (world == PinballWorld.garden) {
+      _renderGardenTrim(canvas);
+      return;
+    }
+    _renderWorldTrim(canvas, world);
+  }
+
+  void _renderGardenTrim(Canvas canvas) {
     final arch = Path()
       ..moveTo(9.4, 0.2)
       ..cubicTo(10.4, -0.85, 17.6, -0.85, 18.6, 0.2);
@@ -201,19 +228,7 @@ class TableTrim extends Component {
     );
     _drawStud(canvas, const Offset(centerX, -0.55), 0.3);
 
-    for (final rivet in const [
-      Offset(1.1, 17.5),
-      Offset(1.1, 24.7),
-      Offset(1.1, 28.2),
-      Offset(1.1, 40.6),
-      Offset(26.9, 17.5),
-      Offset(26.9, 24.7),
-      Offset(26.9, 35.3),
-      Offset(2.2, 2.4),
-      Offset(25.8, 2.4),
-      Offset(7.2, 0.6),
-      Offset(20.8, 0.6),
-    ]) {
+    for (final rivet in _rivets) {
       canvas.drawCircle(rivet, 0.36, Paint()..color = const Color(0xFF0A0E22));
       canvas.drawCircle(
         rivet,
@@ -236,6 +251,89 @@ class TableTrim extends Component {
     _drawStud(canvas, const Offset(24.4, 21), 0.24);
   }
 
+  void _renderWorldTrim(Canvas canvas, PinballWorld world) {
+    final theme = WorldVisualTheme.of(world);
+    final neon = world == PinballWorld.neon;
+    final crest = neon
+        ? (Path()
+            ..moveTo(9.2, 0.22)
+            ..lineTo(10.6, -0.68)
+            ..lineTo(17.4, -0.68)
+            ..lineTo(18.8, 0.22))
+        : (Path()
+            ..moveTo(9.4, 0.2)
+            ..cubicTo(10.4, -0.88, 17.6, -0.88, 18.6, 0.2));
+    canvas.drawPath(
+      crest,
+      Paint()
+        ..color = const Color(0xFF030812)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.52
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawPath(
+      crest,
+      theme.createMetalPaint(const Rect.fromLTRB(9, -1, 19, 0.5))
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.26
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawPath(
+      neon
+          ? (Path()
+              ..moveTo(10.8, -0.45)
+              ..lineTo(17.2, -0.45))
+          : (Path()
+              ..moveTo(10.2, 0.35)
+              ..cubicTo(11.2, -0.42, 16.8, -0.42, 17.8, 0.35)),
+      Paint()
+        ..color = theme.accent.withValues(alpha: 0.72)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.065
+        ..strokeCap = StrokeCap.round,
+    );
+    _drawThemedStud(canvas, const Offset(centerX, -0.62), 0.34, theme);
+    canvas.drawCircle(
+      const Offset(centerX, -0.62),
+      0.16,
+      Paint()..color = theme.accent,
+    );
+
+    for (final rivet in _rivets) {
+      canvas.drawCircle(rivet, 0.36, Paint()..color = theme.surfaceDeep);
+      canvas.drawCircle(
+        rivet,
+        0.32,
+        Paint()
+          ..color = theme.trimColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.09,
+      );
+      canvas.drawCircle(
+        rivet,
+        0.11,
+        Paint()..color = theme.accent.withValues(alpha: 0.8),
+      );
+    }
+
+    canvas.drawLine(
+      const Offset(24.4, 21.05),
+      const Offset(24.4, 24.4),
+      Paint()
+        ..color = theme.trimColor
+        ..strokeWidth = 0.17
+        ..strokeCap = StrokeCap.round,
+    );
+    _drawThemedStud(canvas, const Offset(24.4, 21), 0.26, theme);
+    canvas.drawCircle(
+      const Offset(24.4, 21),
+      0.11,
+      Paint()..color = theme.accent,
+    );
+  }
+
   static const double centerX = MoonlitTable.centerX;
 }
 
@@ -251,6 +349,24 @@ void _drawStud(Canvas canvas, Offset center, double radius) {
     center - Offset(radius, radius) * 0.3,
     radius * 0.3,
     Paint()..color = Colors.white.withValues(alpha: 0.55),
+  );
+}
+
+void _drawThemedStud(
+  Canvas canvas,
+  Offset center,
+  double radius,
+  WorldVisualTheme theme,
+) {
+  canvas.drawCircle(
+    center,
+    radius,
+    theme.createMetalPaint(Rect.fromCircle(center: center, radius: radius)),
+  );
+  canvas.drawCircle(
+    center - Offset(radius, radius) * 0.28,
+    radius * 0.26,
+    Paint()..color = Colors.white.withValues(alpha: 0.5),
   );
 }
 
