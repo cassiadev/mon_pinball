@@ -26,6 +26,7 @@ class JourneyTable extends Component with HasGameReference<MonPinballGame> {
   ui.Image? _baked;
   PinballWorld? _bakedWorld;
   double _bakedScale = 0;
+  bool _bakedHasPlate = false;
   double _time = 0;
 
   @visibleForTesting
@@ -47,13 +48,18 @@ class JourneyTable extends Component with HasGameReference<MonPinballGame> {
           1.0,
           100.0,
         );
+    final hasPlate = game.images.containsKey(
+      WorldVisualTheme.of(world).backplateAsset,
+    );
     if (_baked == null ||
         _bakedWorld != world ||
+        _bakedHasPlate != hasPlate ||
         (scale - _bakedScale).abs() > 0.5) {
       _baked?.dispose();
       _baked = _bakeArt(world, scale);
       _bakedWorld = world;
       _bakedScale = scale;
+      _bakedHasPlate = hasPlate;
     }
     final image = _baked!;
     canvas.drawImageRect(
@@ -190,6 +196,7 @@ class JourneyTable extends Component with HasGameReference<MonPinballGame> {
       ..strokeJoin = StrokeJoin.round
       ..color = accent.withValues(alpha: 0.16);
     for (final side in [-1.0, 1.0]) {
+      line.color = accent.withValues(alpha: 0.16);
       canvas.save();
       canvas.translate(14, 0);
       canvas.scale(side, 1);

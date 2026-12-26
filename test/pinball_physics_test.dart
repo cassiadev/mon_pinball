@@ -245,6 +245,62 @@ void main() {
       expect(maxDrainCompression, greaterThan(0.25));
     },
   );
+
+  testWidgets('cancelAllInput clears lingering launch spring rebound', (
+    tester,
+  ) async {
+    final game = await pumpPinballApp(tester, pauseGame: true);
+    addTearDown(() => disposePinballScenario(tester));
+
+    game.setLauncherDragCharge(0.8);
+    game.releaseLauncher();
+    for (var frame = 0; frame < 4; frame++) {
+      game.stepEngine();
+    }
+    expect(game.plungerHeadOffset.abs(), greaterThan(0.05));
+
+    game.cancelAllInput();
+    expect(game.plungerHeadOffset, 0);
+    expect(game.plungerReboundOffset, 0);
+    for (var frame = 0; frame < 10; frame++) {
+      game.stepEngine();
+    }
+    expect(game.plungerHeadOffset, 0);
+  });
+
+  testWidgets('high-speed launch lane return is cushioned on first impact', (
+    tester,
+  ) async {
+    final game = await pumpPinballApp(tester, pauseGame: true);
+    addTearDown(() => disposePinballScenario(tester));
+    final ball = game.world.children.whereType<PinballBall>().single;
+
+    game.releaseLauncher();
+    _advancePhysics(game, 1.0);
+
+    final lane = MonPinballGame.launchLane;
+    ball.body.setTransform(
+      Vector2(lane.center.dx, lane.bottom - PinballBall.radius - 1.5),
+      0,
+    );
+    ball.body.linearVelocity = Vector2(0, 55);
+
+    var maxCompression = 0.0;
+    var minUpwardVelocity = 0.0;
+    for (var frame = 0; frame < 20; frame++) {
+      game.stepEngine();
+      if (game.plungerHeadOffset > maxCompression) {
+        maxCompression = game.plungerHeadOffset;
+      }
+      if (ball.body.linearVelocity.y < minUpwardVelocity) {
+        minUpwardVelocity = ball.body.linearVelocity.y;
+      }
+    }
+
+    expect(maxCompression, greaterThan(0.4));
+    // Uncushioned 0.72 restitution from vy = 55 would rebound near -39.6.
+    expect(minUpwardVelocity, greaterThan(-22));
+  });
 }
 
 void _advancePhysics(MonPinballGame game, double seconds) {

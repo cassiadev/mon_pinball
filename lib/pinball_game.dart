@@ -295,7 +295,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
     if (!isLoaded) return;
     setLeftFlipper(false);
     setRightFlipper(false);
-    _launcherView.charge = 0;
+    _launcherView.reset();
     _showCharge();
     _emitHud();
   }
@@ -580,7 +580,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
   /// spring's compression and rebound motion.
   bool _handlePlungerLanding() {
     if (_ball.position.x <= launchLane.left ||
-        _ball.position.y < launchLane.bottom - PinballBall.radius - 0.55) {
+        _ball.position.y < launchLane.bottom - PinballBall.radius - 1.1) {
       return false;
     }
     final velocity = _ball.body.linearVelocity;
@@ -590,12 +590,12 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
     if (!struckFloor) {
       return false;
     }
-    _launcherView.triggerImpact(_previousBallVelocityY);
     final dampedY = velocity.y < 0 ? velocity.y * 0.42 : velocity.y;
     if (dampedY.abs() < 4.5 && velocity.x.abs() < 2.5) {
       _rearmBall(impactSpeed: _previousBallVelocityY);
       return true;
     }
+    _launcherView.triggerImpact(_previousBallVelocityY);
     _ball.body.linearVelocity = Vector2(velocity.x * 0.55, dampedY);
     return true;
   }
