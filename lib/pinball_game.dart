@@ -132,6 +132,12 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
   int get stageStars => _stageStars;
   double get ballSaveRemaining => _ballSaveRemaining;
   bool get hasLaunchedOnce => _hasLaunchedOnce;
+  double get plungerReboundOffset =>
+      _isLoadedLauncher ? _launcherView.reboundOffset : 0;
+  @visibleForTesting
+  double get plungerHeadOffset =>
+      _isLoadedLauncher ? _launcherView.headOffset : 0;
+  bool get _isLoadedLauncher => isLoaded && _launcherView.isMounted;
   bool get isGateMission =>
       configuration?.mode == PinballMode.stage &&
       (configuration!.stage.goal == StageGoal.bloom ||
@@ -239,6 +245,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
   bool _hasLaunchedOnce = false;
   double _hudElapsed = 0;
   double _nudgeCooldown = 0;
+  double _previousBallVelocityY = 0;
 
   bool get _bossEnabled =>
       configuration == null ||
@@ -425,6 +432,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
         isLoaded && _ball.isMounted && _ball.body.bodyType == BodyType.dynamic
         ? _ball.position.clone()
         : null;
+    _previousBallVelocityY = from != null ? _ball.body.linearVelocity.y : 0;
     boss.update(dt);
     _ballSaveRemaining = math.max(0, _ballSaveRemaining - dt);
     _nudgeCooldown = math.max(0, _nudgeCooldown - dt);
@@ -504,6 +512,8 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
         _ball.body.bodyType == BodyType.dynamic) {
       if (_ball.position.y > boardHeight + 4) {
         _drainBall();
+      } else if (_handlePlungerLanding()) {
+        // Cushioned or re-armed directly on impact with the spring head.
       } else if (_isRestingOnPlunger()) {
         _rearmBall();
       }
@@ -565,6 +575,30 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
       _ball.position.x > launchLane.left &&
       _ball.position.y > launchLane.bottom - PinballBall.radius - 0.3 &&
       _ball.body.linearVelocity.length2 < 2.25;
+
+  /// Cushions a descending ball hitting the plunger head and drives the
+  /// spring's compression and rebound motion.
+  bool _handlePlungerLanding() {
+    if (_ball.position.x <= launchLane.left ||
+        _ball.position.y < launchLane.bottom - PinballBall.radius - 0.55) {
+      return false;
+    }
+    final velocity = _ball.body.linearVelocity;
+    final struckFloor =
+        _previousBallVelocityY > 2.5 &&
+        velocity.y < _previousBallVelocityY * 0.5;
+    if (!struckFloor) {
+      return false;
+    }
+    _launcherView.triggerImpact(_previousBallVelocityY);
+    final dampedY = velocity.y < 0 ? velocity.y * 0.42 : velocity.y;
+    if (dampedY.abs() < 4.5 && velocity.x.abs() < 2.5) {
+      _rearmBall(impactSpeed: _previousBallVelocityY);
+      return true;
+    }
+    _ball.body.linearVelocity = Vector2(velocity.x * 0.55, dampedY);
+    return true;
+  }
 
   @override
   KeyEventResult onKeyEvent(
@@ -687,10 +721,11 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
       return;
     }
 
-    final power = math.max(_launchCharge, 0.2);
+    final fromCharge = _launchCharge;
+    final power = math.max(fromCharge, 0.2);
     _isChargingLauncher = false;
     _launchCharge = 0;
-    _launcherView.charge = 0;
+    _launcherView.triggerLaunch(fromCharge);
 
     // The head snaps back to the lane floor and strikes the ball from there.
     _ball.body.setTransform(launchPosition, 0);
@@ -814,7 +849,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
     _nudgeCooldown = 0;
     setLeftFlipper(false);
     setRightFlipper(false);
-    _launcherView.charge = 0;
+    _launcherView.reset();
     _resetBall();
     _selectWorldLayout();
     _emitHud();
@@ -973,6 +1008,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
       _ballSaveRemaining = 0;
       _status = '볼 세이브! · 공을 다시 발사하세요';
       _resetBall();
+      _launcherView.triggerImpact(9.0);
       _emitHud();
       return;
     }
@@ -990,12 +1026,19 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
           ? 'Ball drained - $_lives left'
           : '공 $_lives개 남음 · 다시 발사하세요';
       _resetBall();
+      _launcherView.triggerImpact(9.0);
     }
     _emitHud();
   }
 
-  void _rearmBall() {
+  void _rearmBall({double impactSpeed = 0}) {
     boss.pause();
+    _isChargingLauncher = false;
+    _launchCharge = 0;
+    _launcherView.charge = 0;
+    if (!_launcherView.isAnimating || impactSpeed > 0) {
+      _launcherView.triggerImpact(math.max(impactSpeed, 7.5));
+    }
     _resetBall();
     _status = configuration == null
         ? 'Ball returned - drag plunger'
@@ -2077,6 +2120,16 @@ class PinballBall extends BodyComponent<MonPinballGame> with ContactCallbacks {
 
   @override
   void render(Canvas canvas) {
+    final seatedSpringOffset =
+        body.bodyType == BodyType.static &&
+            game.hud.value.launchCharge == 0 &&
+            game._lotusScoop?.isHolding != true
+        ? game.plungerReboundOffset
+        : 0.0;
+    if (seatedSpringOffset != 0) {
+      canvas.save();
+      canvas.translate(0, seatedSpringOffset);
+    }
     final velocity = body.linearVelocity;
     if (body.bodyType == BodyType.dynamic && velocity.length2 > 4) {
       final a = body.angle;
@@ -2116,6 +2169,9 @@ class PinballBall extends BodyComponent<MonPinballGame> with ContactCallbacks {
           const [0, 0.6, 1],
         ),
     );
+    if (seatedSpringOffset != 0) {
+      canvas.restore();
+    }
   }
 }
 
@@ -2123,7 +2179,73 @@ class PinballBall extends BodyComponent<MonPinballGame> with ContactCallbacks {
 class LauncherView extends Component with HasGameReference<MonPinballGame> {
   LauncherView() : super(priority: 15);
 
-  double charge = 0;
+  static const double _springStiffness = 260;
+  static const double _springDamping = 14.5;
+  static const double _minOvershoot = -0.32;
+
+  double _charge = 0;
+  double _springOffset = 0;
+  double _springVelocity = 0;
+
+  double get charge => _charge;
+  set charge(double value) {
+    _charge = value.clamp(0.0, 1.0);
+    if (_charge > 0) {
+      _springOffset = 0;
+      _springVelocity = 0;
+    }
+  }
+
+  double get reboundOffset => _charge > 0 ? 0 : _springOffset;
+  double get headOffset =>
+      _charge > 0 ? _charge * MonPinballGame.plungerTravel : _springOffset;
+  bool get isAnimating =>
+      _springOffset.abs() > 0.004 || _springVelocity.abs() > 0.02;
+
+  void reset() {
+    _charge = 0;
+    _springOffset = 0;
+    _springVelocity = 0;
+  }
+
+  /// Compresses the coil downward when a ball lands or resets onto the plunger.
+  void triggerImpact(double impactSpeed) {
+    if (_charge > 0) return;
+    final clamped = impactSpeed.clamp(4.0, 45.0);
+    final impulse = 9.0 + clamped * 0.62;
+    _springVelocity = math.max(_springVelocity, impulse);
+    _springOffset = math.max(_springOffset, 0.12);
+  }
+
+  /// Snaps the plunger head upward with elastic recoil after releasing a shot.
+  void triggerLaunch(double fromCharge) {
+    final clamped = fromCharge.clamp(0.0, 1.0);
+    _charge = 0;
+    _springOffset = clamped * MonPinballGame.plungerTravel;
+    _springVelocity = -28.0 - clamped * 28.0;
+  }
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    if (_charge > 0 || !isAnimating || !dt.isFinite || dt <= 0) return;
+    final clampedDt = math.min(dt, 0.1);
+    final steps = math.max(1, (clampedDt * 120).ceil());
+    final stepDt = clampedDt / steps;
+    for (var i = 0; i < steps; i++) {
+      final acceleration =
+          -_springStiffness * _springOffset - _springDamping * _springVelocity;
+      _springVelocity += acceleration * stepDt;
+      _springOffset = (_springOffset + _springVelocity * stepDt).clamp(
+        _minOvershoot,
+        MonPinballGame.plungerTravel + 0.2,
+      );
+    }
+    if (!isAnimating) {
+      _springOffset = 0;
+      _springVelocity = 0;
+    }
+  }
 
   @override
   void render(Canvas canvas) {
@@ -2135,7 +2257,7 @@ class LauncherView extends Component with HasGameReference<MonPinballGame> {
         : theme.accent;
     final x = lane.center.dx;
     for (var tick = 0; tick < 5; tick++) {
-      final lit = charge * 5 > tick;
+      final lit = _charge * 5 > tick;
       canvas.drawLine(
         Offset(x - 0.42, lane.bottom - 1.8 - tick * 0.9),
         Offset(x + 0.42, lane.bottom - 1.8 - tick * 0.9),
@@ -2145,7 +2267,8 @@ class LauncherView extends Component with HasGameReference<MonPinballGame> {
       );
     }
 
-    // Pulling draws the head down and compresses the coil on a fixed base.
+    // Pulling or ball impact draws the head down and compresses the coil on a
+    // fixed base; release snaps it upward with damped elastic rebound.
     final housing = Rect.fromLTRB(
       lane.left + 0.15,
       lane.bottom + 0.15,
@@ -2163,7 +2286,12 @@ class LauncherView extends Component with HasGameReference<MonPinballGame> {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.16,
     );
-    final headTop = lane.bottom + charge * MonPinballGame.plungerTravel;
+    final displacement = headOffset;
+    final compression = (displacement / MonPinballGame.plungerTravel).clamp(
+      0.0,
+      1.0,
+    );
+    final headTop = lane.bottom + displacement;
     final springTop = headTop + 0.62;
     final base = Rect.fromLTRB(
       x - 0.6,
@@ -2193,7 +2321,7 @@ class LauncherView extends Component with HasGameReference<MonPinballGame> {
         ..color = Color.lerp(
           const Color(0xFFC9D3E6),
           tickColor,
-          charge * 0.5,
+          compression * 0.5,
         )!
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.1,

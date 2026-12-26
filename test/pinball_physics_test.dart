@@ -164,6 +164,87 @@ void main() {
       expect(game.hud.value.status, 'Launched');
     });
   }
+
+  testWidgets(
+    'plunger spring compresses and rebounds on mid-stage landing and relaunch',
+    (tester) async {
+      final game = await pumpPinballApp(tester, pauseGame: true);
+      addTearDown(() => disposePinballScenario(tester));
+      final ball = game.world.children.whereType<PinballBall>().single;
+
+      // Initial launch triggers snap-up rebound motion.
+      game.setLauncherDragCharge(0.8);
+      expect(
+        game.plungerHeadOffset,
+        closeTo(0.8 * MonPinballGame.plungerTravel, 0.001),
+      );
+      game.releaseLauncher();
+      var sawLaunchOvershoot = false;
+      for (var frame = 0; frame < 45; frame++) {
+        game.stepEngine();
+        if (game.plungerHeadOffset < -0.05) sawLaunchOvershoot = true;
+      }
+      expect(sawLaunchOvershoot, isTrue);
+
+      // Let the spring settle, then drop the ball back down the launch lane.
+      _advancePhysics(game, 1.0);
+      expect(game.plungerHeadOffset, closeTo(0, 0.01));
+
+      final lane = MonPinballGame.launchLane;
+      ball.body.setTransform(Vector2(lane.center.dx, lane.top + 4), 0);
+      ball.body.linearVelocity = Vector2(0, 12);
+
+      var maxLandingCompression = 0.0;
+      var sawLandingRebound = false;
+      var rearmed = false;
+      for (var frame = 0; frame < 3 * 60; frame++) {
+        game.stepEngine();
+        if (game.plungerHeadOffset > maxLandingCompression) {
+          maxLandingCompression = game.plungerHeadOffset;
+        }
+        if (maxLandingCompression > 0.3 && game.plungerHeadOffset < -0.02) {
+          sawLandingRebound = true;
+        }
+        if (ball.body.bodyType == BodyType.static) {
+          rearmed = true;
+        }
+      }
+
+      expect(rearmed, isTrue);
+      expect(maxLandingCompression, greaterThan(0.4));
+      expect(sawLandingRebound, isTrue);
+      expect(ball.position.distanceTo(game.launchPosition), lessThan(0.001));
+
+      // Pulling and releasing again after landing shows compression + rebound.
+      game.setLauncherDragCharge(0.65);
+      expect(
+        game.plungerHeadOffset,
+        closeTo(0.65 * MonPinballGame.plungerTravel, 0.001),
+      );
+      game.releaseLauncher();
+      expect(ball.body.linearVelocity.y, lessThan(0));
+      var sawRelaunchOvershoot = false;
+      for (var frame = 0; frame < 45; frame++) {
+        game.stepEngine();
+        if (game.plungerHeadOffset < -0.05) sawRelaunchOvershoot = true;
+      }
+      expect(sawRelaunchOvershoot, isTrue);
+
+      // Draining and respawning a new ball on the plunger also bounces the coil.
+      _advancePhysics(game, 1.0);
+      ball.body.setTransform(Vector2(14, MonPinballGame.boardHeight + 5), 0);
+      ball.body.linearVelocity = Vector2.zero();
+      game.stepEngine();
+      var maxDrainCompression = 0.0;
+      for (var frame = 0; frame < 30; frame++) {
+        game.stepEngine();
+        if (game.plungerHeadOffset > maxDrainCompression) {
+          maxDrainCompression = game.plungerHeadOffset;
+        }
+      }
+      expect(maxDrainCompression, greaterThan(0.25));
+    },
+  );
 }
 
 void _advancePhysics(MonPinballGame game, double seconds) {
