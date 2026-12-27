@@ -546,4 +546,38 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('lunatic difficulty appears in the selector and launches cleanly', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(home: JourneyHome(progress: PinballProgress.memory())),
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('difficulty-lunatic')));
+    await tester.tap(find.byKey(const ValueKey('difficulty-lunatic')));
+    await tester.pump();
+    final summary = tester
+        .widget<Text>(find.byKey(const ValueKey('journey-difficulty-summary')))
+        .data!;
+    expect(summary, contains('방패 5회'));
+    expect(summary, contains('약점 노출 2.5초'));
+    expect(summary, contains('탄막 극한'));
+
+    await tester.tap(find.byKey(const ValueKey('journey-start')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final game = tester
+        .widget<GameWidget<MonPinballGame>>(
+          find.byType(GameWidget<MonPinballGame>),
+        )
+        .game!;
+    await tester.runAsync(() => game.loaded);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(game.configuration!.difficulty, PinballDifficulty.lunatic);
+    expect(game.boss.requiredShieldHits, 5);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

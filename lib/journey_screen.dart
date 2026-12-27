@@ -511,6 +511,20 @@ class _JourneyHomeState extends State<JourneyHome> {
   }
 
   Widget _buildDifficultySelector(WorldVisualTheme theme) {
+    Widget buildButton(PinballDifficulty difficulty) => _ArcadeSegmentButton(
+      key: ValueKey('difficulty-${difficulty.name}'),
+      selected: _difficulty == difficulty,
+      accent: switch (difficulty) {
+        PinballDifficulty.easy => PinballStyle.cyan,
+        PinballDifficulty.normal => theme.accent,
+        PinballDifficulty.hard => PinballStyle.coral,
+        PinballDifficulty.lunatic => const Color(0xFFD65CFF),
+      },
+      label: difficulty.label,
+      compact: true,
+      onTap: () => setState(() => _difficulty = difficulty),
+    );
+
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
@@ -518,42 +532,64 @@ class _JourneyHomeState extends State<JourneyHome> {
         borderRadius: BorderRadius.circular(11),
         border: Border.all(color: theme.border.withValues(alpha: 0.8)),
       ),
-      child: Row(
-        children: [
-          for (final difficulty in PinballDifficulty.values)
-            Expanded(
-              child: _ArcadeSegmentButton(
-                key: ValueKey('difficulty-${difficulty.name}'),
-                selected: _difficulty == difficulty,
-                accent: switch (difficulty) {
-                  PinballDifficulty.easy => PinballStyle.cyan,
-                  PinballDifficulty.normal => theme.accent,
-                  PinballDifficulty.hard => PinballStyle.coral,
-                },
-                label: difficulty.label,
-                compact: true,
-                onTap: () => setState(() => _difficulty = difficulty),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final singleRow =
+              constraints.maxWidth >= 300 &&
+              MediaQuery.textScalerOf(context).scale(14) <= 19;
+          if (singleRow) {
+            return Row(
+              children: [
+                for (final difficulty in PinballDifficulty.values)
+                  Expanded(child: buildButton(difficulty)),
+              ],
+            );
+          }
+          return Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(child: buildButton(PinballDifficulty.easy)),
+                  Expanded(child: buildButton(PinballDifficulty.normal)),
+                ],
               ),
-            ),
-        ],
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(child: buildButton(PinballDifficulty.hard)),
+                  Expanded(child: buildButton(PinballDifficulty.lunatic)),
+                ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
   Widget _buildDifficultySummaryStrip(WorldVisualTheme theme) {
-    final exposure = (_difficulty.exposureSeconds * _world.exposureScale)
-        .toStringAsFixed(_world == PinballWorld.garden ? 0 : 1);
+    final exposureValue = _difficulty.exposureSeconds * _world.exposureScale;
+    final exposure = exposureValue == exposureValue.roundToDouble()
+        ? exposureValue.toStringAsFixed(0)
+        : exposureValue.toStringAsFixed(1);
+    final accent = _difficulty == PinballDifficulty.lunatic
+        ? const Color(0xFFD65CFF)
+        : theme.accent;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: theme.surfaceDeep.withValues(alpha: 0.78),
         borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: theme.border.withValues(alpha: 0.55)),
+        border: Border.all(
+          color: _difficulty == PinballDifficulty.lunatic
+              ? accent.withValues(alpha: 0.65)
+              : theme.border.withValues(alpha: 0.55),
+        ),
       ),
       child: Row(
         children: [
           DiamondOrnament(
-            color: theme.accent,
+            color: accent,
             borderColor: theme.surfaceDeep,
             size: 6,
           ),
@@ -561,7 +597,7 @@ class _JourneyHomeState extends State<JourneyHome> {
           Expanded(
             child: Text(
               '공 ${_difficulty.balls}개 · 방패 ${_difficulty.shieldHits + _world.shieldBonus}회 · '
-              '약점 노출 $exposure초',
+              '약점 노출 $exposure초 · ${_difficulty.danmakuLabel}',
               key: const ValueKey('journey-difficulty-summary'),
               style: const TextStyle(
                 fontSize: 11.5,
@@ -758,17 +794,40 @@ class _ArcadeSegmentButton extends StatelessWidget {
                   const SizedBox(width: 7),
                 ],
                 Flexible(
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: compact ? 'Rajdhani' : null,
-                      fontSize: compact ? 14 : 12.5,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      letterSpacing: compact ? 1.4 : 0.2,
-                      color: selected ? PinballStyle.text : PinballStyle.muted,
-                    ),
-                  ),
+                  child: compact
+                      ? FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: 'Rajdhani',
+                              fontSize: 13.5,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              letterSpacing: 1.1,
+                              color: selected
+                                  ? PinballStyle.text
+                                  : PinballStyle.muted,
+                            ),
+                          ),
+                        )
+                      : Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            letterSpacing: 0.2,
+                            color: selected
+                                ? PinballStyle.text
+                                : PinballStyle.muted,
+                          ),
+                        ),
                 ),
               ],
             ),
