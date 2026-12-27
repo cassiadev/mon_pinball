@@ -782,6 +782,40 @@ void main() {
       }
     });
 
+    test('releaseForBallReset preserves remaining fade-out for already-fading bullets', () {
+      final controller = WorldDanmakuController()
+        ..configure(
+          world: PinballWorld.garden,
+          difficulty: PinballDifficulty.normal,
+          bossStage: true,
+          stageStep: 2,
+        );
+      final boss = BossEncounter()
+        ..configure(shieldHits: 3, exposureSeconds: 5, attackInterval: 9)
+        ..start();
+      for (var i = 0; i < 60; i++) {
+        boss.update(1 / 60);
+        controller.updateDanmaku(
+          dt: 1 / 60,
+          ballActive: true,
+          ballFrom: null,
+          ball: null,
+          boss: boss,
+        );
+      }
+      expect(controller.bullets, hasLength(greaterThan(2)));
+      final fading = controller.bullets.first;
+      final fresh = controller.bullets.last;
+      fading.age = fading.maxAge - 0.25;
+      final fadingMaxAge = fading.maxAge;
+
+      controller.releaseForBallReset();
+      expect(fading.fallingOut, isTrue);
+      expect(fading.maxAge, fadingMaxAge);
+      expect(fresh.fallingOut, isTrue);
+      expect(fresh.maxAge, greaterThanOrEqualTo(fresh.age + 12.0));
+    });
+
     test('neon and abyss bosses fire dedicated boss-only danmaku without decoy/egg cap eviction', () {
       for (final (world, bossKind, stageKind) in const [
         (

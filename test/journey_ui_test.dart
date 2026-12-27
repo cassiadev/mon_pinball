@@ -695,6 +695,94 @@ void main() {
   );
 
   testWidgets(
+    'lifecycle inactive and system back do not overwrite stage clear or game over overlays with pause',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      // Stage clear remains intact across inactive lifecycle and system back.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JourneyPlayScreen(
+            configuration: const RunConfiguration(
+              mode: PinballMode.stage,
+              stageIndex: 0,
+              difficulty: PinballDifficulty.normal,
+            ),
+            progress: PinballProgress.memory(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final clearGame = tester
+          .widget<GameWidget<MonPinballGame>>(
+            find.byType(GameWidget<MonPinballGame>),
+          )
+          .game!;
+      await tester.runAsync(() => clearGame.loaded);
+      await tester.pump(const Duration(milliseconds: 16));
+
+      clearGame.addScore(5000, Vector2(14, 22), Colors.amber, '목표 달성');
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump();
+      expect(find.text('스테이지 클리어!'), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('스테이지 클리어!'), findsOneWidget);
+      expect(find.text('잠시 쉬어가기'), findsNothing);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+
+      // Game over also remains intact across inactive lifecycle and system back.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JourneyPlayScreen(
+            configuration: const RunConfiguration(
+              mode: PinballMode.arcade,
+              world: PinballWorld.garden,
+              difficulty: PinballDifficulty.normal,
+            ),
+            progress: PinballProgress.memory(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final overGame = tester
+          .widget<GameWidget<MonPinballGame>>(
+            find.byType(GameWidget<MonPinballGame>),
+          )
+          .game!;
+      await tester.runAsync(() => overGame.loaded);
+      await tester.pump(const Duration(milliseconds: 16));
+
+      final ball = overGame.world.children.whereType<PinballBall>().single;
+      for (var drain = 0; drain < 12 && !overGame.hud.value.gameOver; drain++) {
+        overGame.releaseLauncher();
+        ball.body.setTransform(Vector2(14, 62), 0);
+        ball.body.linearVelocity = Vector2.zero();
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pump();
+      expect(find.text('멋진 한 판이었어요'), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('멋진 한 판이었어요'), findsOneWidget);
+      expect(find.text('잠시 쉬어가기'), findsNothing);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
     'clear overlay still guards when clearing while a flipper was held longer than 500ms',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));

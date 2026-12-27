@@ -353,9 +353,12 @@ class WorldDanmakuController {
     for (final b in _bullets) {
       if (b.fallingOut) continue;
       b.fallingOut = true;
-      // Preserve enough lifetime so every bullet naturally clears the bottom
-      // edge of the table under gravity instead of vanishing mid-air.
-      b.maxAge = math.max(b.maxAge, b.age + 12.0);
+      // Preserve enough lifetime so live bullets naturally clear the bottom
+      // edge under gravity, without snapping already-fading bullets back to
+      // full opacity.
+      if (b.maxAge - b.age >= 0.7) {
+        b.maxAge = math.max(b.maxAge, b.age + 12.0);
+      }
     }
 
     for (final band in _tidalBands) {
