@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -1536,18 +1537,44 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
   );
   bool _paused = false;
   bool _allowExit = false;
+  bool _wasResultOverlayVisible = false;
+  bool _resultTapLocked = false;
+  Timer? _resultTapLockTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _game.hud.addListener(_syncResultOverlayGuard);
   }
 
   @override
   void dispose() {
+    _resultTapLockTimer?.cancel();
+    _game.hud.removeListener(_syncResultOverlayGuard);
     WidgetsBinding.instance.removeObserver(this);
     _game.pauseEngine();
     super.dispose();
+  }
+
+  void _syncResultOverlayGuard() {
+    final resultVisible = _game.stageCleared || _game.hud.value.gameOver;
+    if (resultVisible && !_wasResultOverlayVisible) {
+      _wasResultOverlayVisible = true;
+      if (_game.hadRecentPlayfieldTouch(const Duration(milliseconds: 500))) {
+        _resultTapLockTimer?.cancel();
+        if (mounted) setState(() => _resultTapLocked = true);
+        _resultTapLockTimer = Timer(const Duration(milliseconds: 550), () {
+          if (mounted) setState(() => _resultTapLocked = false);
+        });
+      }
+    } else if (!resultVisible && _wasResultOverlayVisible) {
+      _wasResultOverlayVisible = false;
+      _resultTapLockTimer?.cancel();
+      if (_resultTapLocked && mounted) {
+        setState(() => _resultTapLocked = false);
+      }
+    }
   }
 
   @override
@@ -2537,18 +2564,23 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                           style: FilledButton.styleFrom(
                             backgroundColor: PinballStyle.ctaPrimary,
                             foregroundColor: PinballStyle.ctaForeground,
+                            disabledBackgroundColor: PinballStyle.ctaPrimary
+                                .withValues(alpha: 0.72),
+                            disabledForegroundColor: PinballStyle.ctaForeground,
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: lastStage
-                              ? _leaveRun
-                              : () {
-                                  _game.advanceStage();
-                                  setState(() {});
-                                  _game.resumeEngine();
-                                },
+                          onPressed: _resultTapLocked
+                              ? null
+                              : (lastStage
+                                    ? _leaveRun
+                                    : () {
+                                        _game.advanceStage();
+                                        setState(() {});
+                                        _game.resumeEngine();
+                                      }),
                           icon: lastStage
                               ? const ArcadeSparkIcon(
                                   color: PinballStyle.ctaForeground,
@@ -2569,12 +2601,15 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                           style: FilledButton.styleFrom(
                             backgroundColor: PinballStyle.ctaPrimary,
                             foregroundColor: PinballStyle.ctaForeground,
+                            disabledBackgroundColor: PinballStyle.ctaPrimary
+                                .withValues(alpha: 0.72),
+                            disabledForegroundColor: PinballStyle.ctaForeground,
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: _retryRun,
+                          onPressed: _resultTapLocked ? null : _retryRun,
                           icon: const Icon(Icons.replay_rounded),
                           label: const Text(
                             '다시 도전',
@@ -2594,7 +2629,9 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: _retryRun,
+                          onPressed: (!_paused && _resultTapLocked)
+                              ? null
+                              : _retryRun,
                           child: const Text('처음부터 다시'),
                         ),
                       ],
@@ -2604,7 +2641,9 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                           style: TextButton.styleFrom(
                             foregroundColor: PinballStyle.muted,
                           ),
-                          onPressed: _leaveRun,
+                          onPressed: (!_paused && _resultTapLocked)
+                              ? null
+                              : _leaveRun,
                           child: const Text('여정으로 돌아가기'),
                         ),
                       ],

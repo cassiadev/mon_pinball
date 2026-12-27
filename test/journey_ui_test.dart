@@ -580,4 +580,59 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'clear overlay guards against accidental immediate tap right after playfield input',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JourneyPlayScreen(
+            configuration: const RunConfiguration(
+              mode: PinballMode.stage,
+              stageIndex: 0,
+              difficulty: PinballDifficulty.normal,
+            ),
+            progress: PinballProgress.memory(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final game = tester
+          .widget<GameWidget<MonPinballGame>>(
+            find.byType(GameWidget<MonPinballGame>),
+          )
+          .game!;
+      await tester.runAsync(() => game.loaded);
+      await tester.pump(const Duration(milliseconds: 16));
+
+      // Simulate active flipper tap on the playfield just before clearing.
+      final table = tester.getRect(
+        find.byKey(const ValueKey('pinball-input-surface')),
+      );
+      await tester.tapAt(table.centerLeft + const Offset(20, 0));
+      await tester.pump();
+
+      game.addScore(5000, Vector2(14, 22), Colors.amber, '목표 달성');
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump();
+      expect(game.stageCleared, isTrue);
+      expect(find.text('스테이지 클리어!'), findsOneWidget);
+
+      // Immediate tap right after playfield input does not accidentally skip!
+      await tester.tap(find.text('다음 스테이지'));
+      await tester.pump();
+      expect(game.configuration!.stageIndex, 0);
+      expect(game.stageCleared, isTrue);
+
+      // After the 550ms safety guard expires, tapping cleanly advances.
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('다음 스테이지'));
+      await tester.pump();
+      expect(game.configuration!.stageIndex, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

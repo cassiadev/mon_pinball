@@ -278,6 +278,19 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
   double _hudElapsed = 0;
   double _nudgeCooldown = 0;
   double _previousBallVelocityY = 0;
+  DateTime? _lastPlayfieldTouchAt;
+
+  /// Records real playfield touch activity so newly displayed result overlays
+  /// can briefly guard against an accidental in-flight flipper tap.
+  void recordPlayfieldTouch() {
+    _lastPlayfieldTouchAt = DateTime.now();
+  }
+
+  bool hadRecentPlayfieldTouch(Duration window) {
+    final touchedAt = _lastPlayfieldTouchAt;
+    if (touchedAt == null) return false;
+    return DateTime.now().difference(touchedAt) <= window;
+  }
 
   bool get _bossEnabled =>
       configuration == null ||
@@ -321,6 +334,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
     }
     _configuration = RunConfiguration(
       difficulty: config.difficulty,
+      world: pinballStages[config.stageIndex + 1].world,
       stageIndex: config.stageIndex + 1,
     );
     restartGame();
@@ -490,17 +504,22 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
     _ballSaveRemaining = math.max(0, _ballSaveRemaining - dt);
     _nudgeCooldown = math.max(0, _nudgeCooldown - dt);
     super.update(dt);
-    if (configuration != null && _canPlay && _ball.isMounted) {
-      _lotusScoop?.updateBall(_ball, from, dt);
-      _boostRail?.updateBall(_ball, from, dt);
-      _abyssCurrent?.updateBall(_ball, from, dt);
+    if (configuration != null && _ball.isMounted) {
+      if (_canPlay) {
+        _lotusScoop?.updateBall(_ball, from, dt);
+        _boostRail?.updateBall(_ball, from, dt);
+        _abyssCurrent?.updateBall(_ball, from, dt);
+      }
       danmaku.updateDanmaku(
         dt: dt,
-        ballActive: _hasLaunchedOnce && _ball.body.bodyType == BodyType.dynamic,
+        ballActive:
+            _canPlay &&
+            _hasLaunchedOnce &&
+            _ball.body.bodyType == BodyType.dynamic,
         ballFrom: from,
         ball: _ball,
         boss: boss,
-        onDroneHit: (at, points, label) => addScore(
+        onDroneHit: (at, points, label) => addBonusScore(
           points,
           at,
           WorldVisualTheme.neon.highlight,
@@ -614,7 +633,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
         ? 2
         : 1;
     boss.pause();
-    danmaku.clearForBallReset();
+    danmaku.scatterForBallReset();
     cancelAllInput();
     _resetBall();
     _status = '스테이지 클리어 · 별 $_stageStars개';
@@ -862,6 +881,27 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
     _emitHud();
   }
 
+  /// Awards non-combo bonus points (e.g., stunning an enemy drone) without
+  /// inflating combo-stage counters.
+  void addBonusScore(int points, Vector2 at, Color color, String reason) {
+    if (!_canPlay || _pendingStageClear || points <= 0) {
+      return;
+    }
+    final awarded = configuration == null ? points : points * 20;
+    _score += awarded;
+    _status = '+$awarded $reason';
+    final pulse = PulseRing(position: at.clone(), color: color);
+    _scorePulses.add(pulse);
+    world.add(pulse);
+    if (configuration?.mode == PinballMode.stage) {
+      final stage = configuration!.stage;
+      if (stage.goal == StageGoal.score && _score >= stage.target) {
+        _pendingStageClear = true;
+      }
+    }
+    _emitHud();
+  }
+
   void _awardScore(int points, Vector2 at, Color color, String reason) {
     _score += points;
     // Every scoring hit counts toward the current ball's combo.
@@ -1074,7 +1114,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
 
   void _drainBall() {
     boss.pause();
-    danmaku.clearForBallReset();
+    danmaku.scatterForBallReset();
     _clearCombatEffects();
     _combo = 0;
     cancelAllInput();
@@ -1107,7 +1147,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
 
   void _rearmBall({double impactSpeed = 0}) {
     boss.pause();
-    danmaku.clearForBallReset();
+    danmaku.scatterForBallReset();
     _isChargingLauncher = false;
     _launchCharge = 0;
     _launcherView.charge = 0;

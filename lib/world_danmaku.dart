@@ -11,7 +11,14 @@ import 'pinball_game.dart';
 import 'pinball_progress.dart';
 import 'pinball_style.dart';
 
-enum DanmakuBulletKind { gardenPetal, gardenOrb, neonDecoy, abyssEgg }
+enum DanmakuBulletKind {
+  gardenPetal,
+  gardenOrb,
+  neonDecoy,
+  neonLaser,
+  abyssEgg,
+  abyssPearl,
+}
 
 enum NeonDroneState { patrol, intercept, harass, stunned }
 
@@ -38,7 +45,7 @@ class DanmakuBullet {
   double vy;
   double angle;
   final double radius;
-  final double maxAge;
+  double maxAge;
   final double angularCurve;
   final double radialPulse;
   final double wobblePhase;
@@ -46,6 +53,7 @@ class DanmakuBullet {
   double age = 0;
   bool grazed = false;
   double grazeFlash = 0;
+  bool dissipating = false;
 }
 
 class NeonSentinelDrone {
@@ -161,10 +169,10 @@ class _PendingEggSpawn {
 /// - Abyss Ruins expands massive full-width currents (up to twin counter-flows)
 ///   and spawns clutches of translucent fish eggs that drift with the tide.
 class WorldDanmakuController {
-  static const int maxGardenBullets = 260;
-  static const int maxNeonBullets = 96;
-  static const int maxAbyssBullets = 120;
-  static const int maxSparks = 96;
+  static const int maxGardenBullets = 360;
+  static const int maxNeonBullets = 160;
+  static const int maxAbyssBullets = 180;
+  static const int maxSparks = 110;
   static const double _whiteGrazeRadius = 1.65;
   static const double _eggPopPadding = 0.38;
   static const double _plungeDragThreshold = 18.0;
@@ -194,13 +202,17 @@ class WorldDanmakuController {
 
   double _elapsed = 0;
   double _waveCooldown = 0.65;
+  double _bossWaveCooldown = 1.6;
   int _waveIndex = 0;
+  int _bossWaveIndex = 0;
   int _rngState = 0x5A17C3E9;
   int _grazeCount = 0;
   int _dronesHitCount = 0;
   bool _wasBossExposed = false;
   bool _wasBossDefeated = false;
+  bool _wasBossAttacking = false;
   double _magicCircleAlpha = 0;
+  double _bossAuraAlpha = 0;
   Vector2 _lastEmitterOrigin = Vector2(14, 10.5);
 
   final List<DanmakuBullet> _bullets = [];
@@ -214,6 +226,8 @@ class WorldDanmakuController {
   bool get isEnabled => _difficulty.hasDanmaku;
   double get elapsed => _elapsed;
   double get magicCircleAlpha => _magicCircleAlpha;
+  double get bossAuraAlpha => _bossAuraAlpha;
+  bool get isBossStage => _bossStage;
   Vector2 get emitterOrigin => _lastEmitterOrigin.clone();
   int get grazeCount => _grazeCount;
   int get dronesHitCount => _dronesHitCount;
@@ -249,7 +263,9 @@ class WorldDanmakuController {
       PinballWorld.neon => 0.55,
       PinballWorld.abyss => 0.45,
     };
+    _bossWaveCooldown = 1.4;
     _waveIndex = 0;
+    _bossWaveIndex = 0;
     _rngState =
         0x5A17C3E9 ^
         (_world.index * 0x1F3D5B79) ^
@@ -260,7 +276,9 @@ class WorldDanmakuController {
     _dronesHitCount = 0;
     _wasBossExposed = false;
     _wasBossDefeated = false;
+    _wasBossAttacking = false;
     _magicCircleAlpha = 0;
+    _bossAuraAlpha = 0;
     _lastEmitterOrigin = Vector2(14, _bossStage ? 8.6 : 10.5);
     _bullets.clear();
     _drones.clear();
@@ -275,18 +293,45 @@ class WorldDanmakuController {
     }
   }
 
-  /// Clears live projectiles when the ball drains or returns to the plunger.
-  void clearForBallReset() {
-    _bullets.clear();
+  /// Gracefully scatters and fades live projectiles when the ball drains or
+  /// returns to the starting plunger instead of popping them out abruptly.
+  void scatterForBallReset() {
     _pendingEggs.clear();
-    _sparks.clear();
-    _magicCircleAlpha = 0;
     _waveCooldown = switch (_world) {
       PinballWorld.garden => 0.45,
       PinballWorld.neon => 0.6,
       PinballWorld.abyss => 0.5,
     };
+    _bossWaveCooldown = 1.45;
     _wasBossExposed = false;
+    _wasBossAttacking = false;
+
+    for (final b in _bullets) {
+      if (b.dissipating) continue;
+      b.dissipating = true;
+      final fadeLife = 0.72 + _nextUnit() * 0.42;
+      b.maxAge = math.min(b.maxAge, b.age + fadeLife);
+      switch (b.kind) {
+        case DanmakuBulletKind.gardenPetal:
+        case DanmakuBulletKind.gardenOrb:
+          final dx = b.x - _lastEmitterOrigin.x;
+          final dy = b.y - _lastEmitterOrigin.y;
+          final dist = math.sqrt(dx * dx + dy * dy);
+          final nx = dist > 0.1 ? dx / dist : (_nextUnit() - 0.5);
+          final ny = dist > 0.1 ? dy / dist : 1.0;
+          b.vx = b.vx * 0.65 + nx * (2.6 + _nextUnit() * 2.4);
+          b.vy = b.vy * 0.65 + ny * (2.6 + _nextUnit() * 2.4);
+        case DanmakuBulletKind.neonDecoy:
+        case DanmakuBulletKind.neonLaser:
+          b.vx = b.vx * 0.55 + (_nextUnit() - 0.5) * 5.0;
+          b.vy = b.vy * 0.35 - 1.2 + (_nextUnit() - 0.5) * 3.0;
+        case DanmakuBulletKind.abyssEgg:
+        case DanmakuBulletKind.abyssPearl:
+          b.vx = b.vx * 0.5 + (_nextUnit() - 0.5) * 3.8;
+          b.vy = -2.2 - _nextUnit() * 2.6;
+      }
+    }
+
     for (final band in _tidalBands) {
       band.surgeFlash = 0;
       band.ballInside = false;
@@ -352,6 +397,10 @@ class WorldDanmakuController {
     _updateSparks(step);
     if (!ballActive) {
       _magicCircleAlpha = math.max(0, _magicCircleAlpha - step * 2.5);
+      _bossAuraAlpha = math.max(0, _bossAuraAlpha - step * 2.5);
+      if (_bullets.isNotEmpty) {
+        _updateBullets(step, null);
+      }
       return;
     }
 
@@ -359,6 +408,11 @@ class WorldDanmakuController {
     final bossExposed =
         _bossStage && boss.visible && boss.shieldState == BossShieldState.exposed;
     final bossDefeated = _bossStage && boss.visible && boss.defeated;
+    final bossAttacking =
+        _bossStage &&
+        boss.visible &&
+        boss.active &&
+        boss.shieldState == BossShieldState.attacking;
     if ((bossExposed && !_wasBossExposed) ||
         (bossDefeated && !_wasBossDefeated)) {
       triggerSpellBreak(accent: WorldVisualTheme.of(_world).accent);
@@ -379,6 +433,11 @@ class WorldDanmakuController {
         _world == PinballWorld.garden && canSpawn ? 1.0 : 0.0;
     _magicCircleAlpha += (targetCircle - _magicCircleAlpha) *
         math.min(1.0, step * 4.2);
+    final targetBossAura = _bossStage && boss.visible && canSpawn
+        ? (bossAttacking ? 1.0 : 0.55)
+        : 0.0;
+    _bossAuraAlpha +=
+        (targetBossAura - _bossAuraAlpha) * math.min(1.0, step * 4.5);
 
     if (_world == PinballWorld.abyss) {
       _updateAbyssTidalBands(step, ballFrom, ball);
@@ -390,7 +449,17 @@ class WorldDanmakuController {
       if (_waveCooldown <= 0) {
         _spawnWorldWave(emitter, phase);
       }
+      if (_bossStage && boss.visible && boss.active) {
+        if (bossAttacking && !_wasBossAttacking) {
+          _spawnBossAttackSignature(emitter, phase);
+        }
+        _bossWaveCooldown -= step;
+        if (_bossWaveCooldown <= 0) {
+          _spawnBossExtraDanmaku(emitter, phase);
+        }
+      }
     }
+    _wasBossAttacking = bossAttacking;
 
     if (_world == PinballWorld.neon) {
       _updateNeonDrones(
@@ -414,9 +483,9 @@ class WorldDanmakuController {
       _ => 3,
     };
     const anchors = [
-      (14.0, 22.4),
-      (7.4, 31.4),
-      (20.2, 31.4),
+      (14.0, 25.4),
+      (7.4, 32.0),
+      (20.2, 32.0),
     ];
     for (var i = 0; i < count; i++) {
       final (ax, ay) = anchors[i];
@@ -517,6 +586,256 @@ class WorldDanmakuController {
     }
   }
 
+  void _spawnBossExtraDanmaku(Vector2 origin, int phase) {
+    _bossWaveIndex++;
+    final tier = _difficulty.danmakuTier;
+    final phaseSpeedup = phase == 3 ? 0.8 : phase == 2 ? 0.9 : 1.0;
+
+    switch (_world) {
+      case PinballWorld.garden:
+        // Tsukibina adds an extra golden moon-orb blossom on phase 2+ / high tiers.
+        if (tier >= 2 || phase >= 2) {
+          _emitGardenRing(
+            origin: origin,
+            count: 8 + tier * 2 + phase * 2,
+            speed: 6.4 + tier * 0.7,
+            startAngle: _bossWaveIndex * 0.41,
+            angularCurve: (_bossWaveIndex.isEven ? 1 : -1) * 0.45,
+            palette: _bossWaveIndex % 2,
+            kind: DanmakuBulletKind.gardenOrb,
+          );
+        }
+        _bossWaveCooldown = (tier == 1 ? 3.4 : tier == 2 ? 2.4 : 1.75) * phaseSpeedup;
+
+      case PinballWorld.neon:
+        // Neon Sentinel fires crossing cyber plasma needles from twin wing turbines
+        // and central reactor core.
+        final fanCount = tier == 1
+            ? (phase >= 2 ? 4 : 3)
+            : tier == 2
+            ? 5
+            : 7;
+        final needleSpeed = 9.5 + tier * 1.8 + phase * 0.6;
+        final sweep = math.sin(_bossWaveIndex * 0.75) * 0.22;
+        for (final side in const [-1.0, 1.0]) {
+          final turbine = Vector2(origin.x + side * 5.3, origin.y - 1.8);
+          final aimBase = math.pi / 2 - side * 0.24 + sweep * side;
+          for (var i = 0; i < fanCount; i++) {
+            final t = fanCount <= 1 ? 0.0 : (i / (fanCount - 1) - 0.5);
+            final theta = aimBase + t * (0.72 + tier * 0.14);
+            _addWorldBullet(
+              DanmakuBullet(
+                kind: DanmakuBulletKind.neonLaser,
+                x: turbine.x,
+                y: turbine.y,
+                vx: math.cos(theta) * needleSpeed,
+                vy: math.sin(theta) * needleSpeed,
+                angle: theta,
+                radius: 0.32,
+                maxAge: 5.5,
+                palette: side < 0 ? 0 : 1,
+              ),
+              cap: maxNeonBullets,
+            );
+          }
+          _addSpark(
+            DanmakuSpark(
+              x: turbine.x,
+              y: turbine.y,
+              vx: 0,
+              vy: 0,
+              color: WorldVisualTheme.neon.accent,
+              radius: 1.5,
+              maxAge: 0.28,
+              isRing: true,
+            ),
+          );
+        }
+        if (tier >= 2 || phase >= 2) {
+          final coreCount = tier == 3 ? 9 : 5;
+          for (var i = 0; i < coreCount; i++) {
+            final t = coreCount <= 1 ? 0.0 : (i / (coreCount - 1) - 0.5);
+            final theta = math.pi / 2 + t * 1.15 - sweep;
+            _addWorldBullet(
+              DanmakuBullet(
+                kind: DanmakuBulletKind.neonLaser,
+                x: origin.x,
+                y: origin.y + 0.6,
+                vx: math.cos(theta) * (needleSpeed * 0.86),
+                vy: math.sin(theta) * (needleSpeed * 0.86),
+                angle: theta,
+                radius: 0.34,
+                maxAge: 6.0,
+                angularCurve: (t >= 0 ? 1 : -1) * 0.22,
+                palette: 2,
+              ),
+              cap: maxNeonBullets,
+            );
+          }
+        }
+        _bossWaveCooldown = (tier == 1 ? 3.1 : tier == 2 ? 1.95 : 1.08) * phaseSpeedup;
+
+      case PinballWorld.abyss:
+        // Abyss Guardian radiates concentric bioluminescent pearl rings from its
+        // central pearl and sweeps coral arcs from its left/right tentacles.
+        final ringCount = tier == 1
+            ? 10 + phase * 2
+            : tier == 2
+            ? 14 + phase * 2
+            : 20 + phase * 2;
+        final pearlSpeed = 6.2 + tier * 0.9;
+        final startAngle = _bossWaveIndex * 0.31;
+        for (var i = 0; i < ringCount; i++) {
+          final theta = startAngle + i * math.pi * 2 / ringCount;
+          _addWorldBullet(
+            DanmakuBullet(
+              kind: DanmakuBulletKind.abyssPearl,
+              x: origin.x + math.cos(theta) * 0.9,
+              y: origin.y + math.sin(theta) * 0.9,
+              vx: math.cos(theta) * pearlSpeed,
+              vy: math.sin(theta) * pearlSpeed,
+              angle: theta,
+              radius: 0.4,
+              maxAge: 8.0,
+              angularCurve: (_bossWaveIndex.isEven ? 1 : -1) * (0.28 + tier * 0.08),
+              radialPulse: 0.16,
+              wobblePhase: i * 0.6,
+              palette: (i + _bossWaveIndex) % 3,
+            ),
+            cap: maxAbyssBullets,
+          );
+        }
+        if (tier >= 2 || phase >= 2) {
+          final arcCount = tier == 3 ? 6 : 4;
+          for (final side in const [-1.0, 1.0]) {
+            final tip = Vector2(
+              (origin.x + side * 6.8).clamp(3.0, 22.8),
+              origin.y + 4.2,
+            );
+            for (var i = 0; i < arcCount; i++) {
+              final t = arcCount <= 1 ? 0.0 : (i / (arcCount - 1) - 0.5);
+              final theta = math.pi / 2 - side * 0.35 + t * 0.7;
+              final spd = 7.4 + tier * 1.1;
+              _addWorldBullet(
+                DanmakuBullet(
+                  kind: DanmakuBulletKind.abyssPearl,
+                  x: tip.x,
+                  y: tip.y,
+                  vx: math.cos(theta) * spd,
+                  vy: math.sin(theta) * spd,
+                  angle: theta,
+                  radius: 0.36,
+                  maxAge: 7.2,
+                  angularCurve: side * 0.38,
+                  wobblePhase: i * 0.9,
+                  palette: 1,
+                ),
+                cap: maxAbyssBullets,
+              );
+            }
+          }
+        }
+        _bossWaveCooldown = (tier == 1 ? 3.2 : tier == 2 ? 2.0 : 1.12) * phaseSpeedup;
+    }
+  }
+
+  void _spawnBossAttackSignature(Vector2 origin, int phase) {
+    final tier = _difficulty.danmakuTier;
+    _addSpark(
+      DanmakuSpark(
+        x: origin.x,
+        y: origin.y,
+        vx: 0,
+        vy: 0,
+        color: WorldVisualTheme.of(_world).accent,
+        radius: 4.8,
+        maxAge: 0.45,
+        isRing: true,
+      ),
+    );
+    switch (_world) {
+      case PinballWorld.garden:
+        _emitGardenRing(
+          origin: origin,
+          count: 14 + tier * 4,
+          speed: 8.6,
+          startAngle: _elapsed * 0.5,
+          angularCurve: 0.65,
+          radialPulse: 0.2,
+          palette: 2,
+          kind: DanmakuBulletKind.gardenPetal,
+        );
+      case PinballWorld.neon:
+        // Overdrive radial plasma fan + twin-turbine holo-decoy burst.
+        final count = 10 + tier * 4;
+        for (var i = 0; i < count; i++) {
+          final theta = math.pi * 0.12 + (math.pi * 0.76) * i / (count - 1);
+          _addWorldBullet(
+            DanmakuBullet(
+              kind: DanmakuBulletKind.neonLaser,
+              x: origin.x + math.cos(theta) * 1.1,
+              y: origin.y + math.sin(theta) * 1.1,
+              vx: math.cos(theta) * (11.0 + tier * 1.8),
+              vy: math.sin(theta) * (11.0 + tier * 1.8),
+              angle: theta,
+              radius: 0.34,
+              maxAge: 5.8,
+              palette: i % 3,
+            ),
+            cap: maxNeonBullets,
+          );
+        }
+        final decoys = 2 + tier * 2;
+        for (var i = 0; i < decoys; i++) {
+          final side = i.isEven ? -1.0 : 1.0;
+          _addWorldBullet(
+            DanmakuBullet(
+              kind: DanmakuBulletKind.neonDecoy,
+              x: (origin.x + side * 5.2).clamp(2.8, 22.8),
+              y: origin.y + 0.5,
+              vx: side * (4.0 + _nextUnit() * 6.0),
+              vy: 5.0 + _nextUnit() * 6.0,
+              angle: math.pi / 2,
+              radius: 0.65 + _nextUnit() * 0.05,
+              maxAge: 7.0,
+              wobblePhase: _nextUnit() * math.pi * 2,
+              palette: i % 3,
+            ),
+            cap: maxNeonBullets,
+          );
+        }
+      case PinballWorld.abyss:
+        // Abyssal pressure ring + extra twin-tentacle egg cluster.
+        final count = 12 + tier * 4;
+        for (var i = 0; i < count; i++) {
+          final theta = i * math.pi * 2 / count;
+          _addWorldBullet(
+            DanmakuBullet(
+              kind: DanmakuBulletKind.abyssPearl,
+              x: origin.x + math.cos(theta) * 1.1,
+              y: origin.y + math.sin(theta) * 1.1,
+              vx: math.cos(theta) * (7.8 + tier * 1.0),
+              vy: math.sin(theta) * (7.8 + tier * 1.0),
+              angle: theta,
+              radius: 0.42,
+              maxAge: 7.5,
+              angularCurve: -0.32,
+              palette: 2,
+            ),
+            cap: maxAbyssBullets,
+          );
+        }
+        _spawnAbyssEggClutchWave(origin, phase);
+    }
+  }
+
+  void _addWorldBullet(DanmakuBullet bullet, {required int cap}) {
+    if (_bullets.length >= cap) {
+      _bullets.removeAt(0);
+    }
+    _bullets.add(bullet);
+  }
+
   void _spawnGardenConcentricWave(Vector2 origin, int phase) {
     final tier = _difficulty.danmakuTier;
     final stageSlowdown = _bossStage ? 1.0 : 1.38;
@@ -594,30 +913,30 @@ class WorldDanmakuController {
     final spinSign = _waveIndex.isEven ? 1.0 : -1.0;
     _emitGardenRing(
       origin: origin,
-      count: 22 + phase * 2,
-      speed: 10.2,
+      count: 20 + phase * 2,
+      speed: 10.6,
       startAngle: baseAngle,
-      angularCurve: spinSign * 0.78,
-      radialPulse: 0.26,
+      angularCurve: spinSign * 0.76,
+      radialPulse: 0.24,
       palette: _waveIndex % 2,
       kind: DanmakuBulletKind.gardenPetal,
     );
     _emitGardenRing(
       origin: origin,
-      count: 18 + phase * 2,
-      speed: 7.8,
+      count: 16 + phase * 2,
+      speed: 8.2,
       startAngle: baseAngle + 0.16,
-      angularCurve: -spinSign * 0.74,
-      radialPulse: 0.22,
+      angularCurve: -spinSign * 0.72,
+      radialPulse: 0.2,
       palette: (_waveIndex + 1) % 3,
       kind: DanmakuBulletKind.gardenPetal,
     );
     _emitGardenRing(
       origin: origin,
-      count: 14,
-      speed: 6.0,
+      count: 12,
+      speed: 6.4,
       startAngle: -baseAngle * 0.8,
-      angularCurve: spinSign * 0.36,
+      angularCurve: spinSign * 0.34,
       palette: _waveIndex % 2,
       kind: DanmakuBulletKind.gardenOrb,
     );
@@ -630,7 +949,7 @@ class WorldDanmakuController {
         _emitGardenRing(
           origin: lantern,
           count: 10,
-          speed: 7.2,
+          speed: 7.4,
           startAngle: baseAngle * side,
           angularCurve: -side * 0.55,
           palette: 2,
@@ -638,7 +957,7 @@ class WorldDanmakuController {
         );
       }
     }
-    _waveCooldown = 0.75 * stageSlowdown * phaseSpeedup;
+    _waveCooldown = 0.88 * stageSlowdown * phaseSpeedup;
   }
 
   void _emitGardenRing({
@@ -991,16 +1310,25 @@ class WorldDanmakuController {
         if (offset.length2 <= hitReach * hitReach) {
           final normal = offset.length2 > 1e-4
               ? offset.normalized()
-              : Vector2(drone.x < 14 ? 0.6 : -0.6, -0.8).normalized();
+              : Vector2(drone.x < 14 ? 0.6 : -0.6, 0.8).normalized();
           final v = ball.body.linearVelocity;
           final inward = v.dot(normal);
-          var reflected = inward < 0 ? v - normal * (2 * inward) : v.clone();
-          reflected.add(normal * 12.0);
-          final nextSpeed = reflected.length.clamp(24.0, 48.0);
+          var reflected = inward < 0 ? v - normal * (1.45 * inward) : v.clone();
+          reflected.add(normal * 4.5);
+          // Act as a disruptive lateral/downward obstacle rather than a helpful
+          // upward trampoline into the upper jewel cluster.
+          if (v.y > 0 && reflected.y < 3.5) {
+            final side = reflected.x.abs() > 0.5
+                ? reflected.x.sign
+                : (drone.x <= 14 ? 1.0 : -1.0);
+            reflected.x = side * math.max(reflected.x.abs(), 11.5);
+            reflected.y = math.max(reflected.y, 4.5);
+          }
+          final nextSpeed = reflected.length.clamp(14.0, 28.0);
           if (reflected.length2 > 1e-4) {
             reflected = reflected.normalized() * nextSpeed;
           } else {
-            reflected = normal * 26.0;
+            reflected = Vector2(drone.x <= 14 ? 12.0 : -12.0, 8.0);
           }
           ball.body.linearVelocity = reflected;
 
@@ -1040,7 +1368,7 @@ class WorldDanmakuController {
               ),
             );
           }
-          onDroneHit?.call(dronePos, 250, '감시 드론');
+          onDroneHit?.call(dronePos, 75, '감시 드론');
         }
       }
     }
@@ -1191,6 +1519,10 @@ class WorldDanmakuController {
             b.vx = nvx;
             b.vy = nvy;
           }
+          if (b.dissipating) {
+            b.vx *= math.exp(-1.4 * dt);
+            b.vy *= math.exp(-1.4 * dt);
+          }
           final pulseScale = b.radialPulse == 0
               ? 1.0
               : 1.0 + b.radialPulse * math.sin(b.age * 3.8);
@@ -1198,48 +1530,94 @@ class WorldDanmakuController {
           b.y += b.vy * pulseScale * dt;
           b.angle = math.atan2(b.vy, b.vx);
 
-        case DanmakuBulletKind.neonDecoy:
-          // Pinball-like gravity and virtual rebounds off walls & bumpers.
-          b.vy += 26.0 * dt;
-          b.vx *= math.exp(-0.08 * dt);
+        case DanmakuBulletKind.neonLaser:
+          if (b.angularCurve != 0 && !b.dissipating) {
+            final turn = b.angularCurve * math.exp(-b.age * 0.6) * dt;
+            final c = math.cos(turn);
+            final s = math.sin(turn);
+            final nvx = b.vx * c - b.vy * s;
+            final nvy = b.vx * s + b.vy * c;
+            b.vx = nvx;
+            b.vy = nvy;
+          }
+          if (b.dissipating) {
+            b.vx *= math.exp(-1.8 * dt);
+            b.vy *= math.exp(-1.8 * dt);
+          }
           b.x += b.vx * dt;
           b.y += b.vy * dt;
-          if (b.x < 1.85) {
-            b.x = 1.85;
-            b.vx = b.vx.abs() * 0.82;
-          } else if (b.x > 23.55) {
-            b.x = 23.55;
-            b.vx = -b.vx.abs() * 0.82;
+          b.angle = math.atan2(b.vy, b.vx);
+
+        case DanmakuBulletKind.neonDecoy:
+          if (b.dissipating) {
+            b.vx *= math.exp(-1.7 * dt);
+            b.vy *= math.exp(-1.7 * dt);
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+          } else {
+            // Pinball-like gravity and virtual rebounds off walls & bumpers.
+            b.vy += 26.0 * dt;
+            b.vx *= math.exp(-0.08 * dt);
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+            if (b.x < 1.85) {
+              b.x = 1.85;
+              b.vx = b.vx.abs() * 0.82;
+            } else if (b.x > 23.55) {
+              b.x = 23.55;
+              b.vx = -b.vx.abs() * 0.82;
+            }
+            if (b.y < 1.8) {
+              b.y = 1.8;
+              b.vy = b.vy.abs() * 0.8;
+            }
+            _bounceOffVirtualBumpers(b, _neonVirtualBumpers, restitution: 1.05);
           }
-          if (b.y < 1.8) {
-            b.y = 1.8;
-            b.vy = b.vy.abs() * 0.8;
+          b.angle = math.atan2(b.vy, b.vx);
+
+        case DanmakuBulletKind.abyssPearl:
+          if (b.angularCurve != 0 && !b.dissipating) {
+            final turn = b.angularCurve * math.exp(-b.age * 0.65) * dt;
+            final c = math.cos(turn);
+            final s = math.sin(turn);
+            final nvx = b.vx * c - b.vy * s;
+            final nvy = b.vx * s + b.vy * c;
+            b.vx = nvx;
+            b.vy = nvy;
           }
-          _bounceOffVirtualBumpers(b, _neonVirtualBumpers, restitution: 1.05);
+          final sway = math.sin(b.age * 4.0 + b.wobblePhase) * 0.85;
+          b.x += (b.vx + sway) * dt;
+          b.y += b.vy * dt;
           b.angle = math.atan2(b.vy, b.vx);
 
         case DanmakuBulletKind.abyssEgg:
-          // Gentle underwater fall + buoyancy wobble + swept by active giant tides!
-          b.vy = math.min(22.0, b.vy + 16.5 * dt);
-          b.vx *= math.exp(-0.55 * dt);
-          for (final band in _tidalBands) {
-            if (band.isActive && band.region.contains(Offset(b.x, b.y))) {
-              final targetFlow = band.direction * 14.5 * band.intensity;
-              b.vx += (targetFlow - b.vx) * math.min(1.0, dt * 3.8);
+          if (b.dissipating) {
+            final sway = math.sin(b.age * 5.0 + b.wobblePhase) * 1.8;
+            b.vx *= math.exp(-1.5 * dt);
+            b.x += (b.vx + sway) * dt;
+            b.y += b.vy * dt;
+          } else {
+            // Gentle underwater fall + buoyancy wobble + swept by active giant tides!
+            b.vy = math.min(22.0, b.vy + 16.5 * dt);
+            b.vx *= math.exp(-0.55 * dt);
+            for (final band in _tidalBands) {
+              if (band.isActive && band.region.contains(Offset(b.x, b.y))) {
+                final targetFlow = band.direction * 14.5 * band.intensity;
+                b.vx += (targetFlow - b.vx) * math.min(1.0, dt * 3.8);
+              }
             }
+            final wobble = math.sin(b.age * 4.4 + b.wobblePhase) * 1.45;
+            b.x += (b.vx + wobble) * dt;
+            b.y += b.vy * dt;
+            if (b.x < 1.95) {
+              b.x = 1.95;
+              b.vx = b.vx.abs() * 0.65 + 2.2;
+            } else if (b.x > 23.45) {
+              b.x = 23.45;
+              b.vx = -b.vx.abs() * 0.65 - 2.2;
+            }
+            _bounceOffVirtualBumpers(b, _abyssVirtualBumpers, restitution: 0.72);
           }
-          final wobble =
-              math.sin(b.age * 4.4 + b.wobblePhase) * 1.45;
-          b.x += (b.vx + wobble) * dt;
-          b.y += b.vy * dt;
-          if (b.x < 1.95) {
-            b.x = 1.95;
-            b.vx = b.vx.abs() * 0.65 + 2.2;
-          } else if (b.x > 23.45) {
-            b.x = 23.45;
-            b.vx = -b.vx.abs() * 0.65 - 2.2;
-          }
-          _bounceOffVirtualBumpers(b, _abyssVirtualBumpers, restitution: 0.72);
           b.angle = math.atan2(b.vy, b.vx);
       }
 
@@ -1249,7 +1627,7 @@ class WorldDanmakuController {
       }
 
       // Hybrid graze interaction: visual-only wake / glitch / bubble pop.
-      if (hasBall) {
+      if (hasBall && !b.dissipating) {
         final dx = b.x - bx;
         final dy = b.y - by;
         final d2 = dx * dx + dy * dy;
@@ -1389,7 +1767,9 @@ class WorldDanmakuController {
     },
     DanmakuBulletKind.gardenOrb => const Color(0xFFFFF0B8),
     DanmakuBulletKind.neonDecoy => WorldVisualTheme.neon.accent,
+    DanmakuBulletKind.neonLaser => WorldVisualTheme.neon.highlight,
     DanmakuBulletKind.abyssEgg => WorldVisualTheme.abyss.accent,
+    DanmakuBulletKind.abyssPearl => WorldVisualTheme.abyss.highlight,
   };
 
   double _nextUnit() {
@@ -1863,6 +2243,12 @@ class WorldDanmakuLayer extends Component
     if (controller.world == PinballWorld.garden &&
         controller.magicCircleAlpha > 0.02) {
       _drawGardenMagicCircle(canvas);
+    } else if (controller.world == PinballWorld.neon &&
+        controller.bossAuraAlpha > 0.02) {
+      _drawNeonBossMatrix(canvas);
+    } else if (controller.world == PinballWorld.abyss &&
+        controller.bossAuraAlpha > 0.02) {
+      _drawAbyssBossResonance(canvas);
     }
     for (final b in controller.bullets) {
       switch (b.kind) {
@@ -1872,11 +2258,70 @@ class WorldDanmakuLayer extends Component
           _drawGardenOrb(canvas, b);
         case DanmakuBulletKind.neonDecoy:
           _drawNeonDecoy(canvas, b);
+        case DanmakuBulletKind.neonLaser:
+          _drawNeonLaser(canvas, b);
         case DanmakuBulletKind.abyssEgg:
           _drawAbyssEgg(canvas, b);
+        case DanmakuBulletKind.abyssPearl:
+          _drawAbyssPearl(canvas, b);
       }
     }
     canvas.restore();
+  }
+
+  void _drawNeonBossMatrix(Canvas canvas) {
+    final alpha = controller.bossAuraAlpha * 0.48;
+    final origin = controller.emitterOrigin;
+    final t = controller.elapsed;
+    final r = 3.1 + math.sin(t * 4.2) * 0.16;
+
+    canvas.save();
+    canvas.translate(origin.x, origin.y);
+    canvas.rotate(-t * 0.85);
+    final hex = Path();
+    for (var i = 0; i < 6; i++) {
+      final a = i * math.pi / 3;
+      final p = Offset(math.cos(a), math.sin(a)) * r;
+      if (i == 0) {
+        hex.moveTo(p.dx, p.dy);
+      } else {
+        hex.lineTo(p.dx, p.dy);
+      }
+    }
+    hex.close();
+    _strokePaint
+      ..color = WorldVisualTheme.neon.accent.withValues(alpha: alpha)
+      ..strokeWidth = 0.07;
+    canvas.drawPath(hex, _strokePaint);
+    canvas.restore();
+
+    for (final side in const [-1.0, 1.0]) {
+      final turbine = Offset(origin.x + side * 5.3, origin.y - 1.8);
+      final pulseR = 1.25 + ((t * 1.4 + (side > 0 ? 0.5 : 0)) % 1) * 0.85;
+      _strokePaint
+        ..color = WorldVisualTheme.neon.highlight.withValues(
+          alpha: alpha * (1.2 - (pulseR - 1.25) / 0.85).clamp(0.0, 1.0),
+        )
+        ..strokeWidth = 0.06;
+      canvas.drawCircle(turbine, pulseR, _strokePaint);
+    }
+  }
+
+  void _drawAbyssBossResonance(Canvas canvas) {
+    final alpha = controller.bossAuraAlpha * 0.45;
+    final origin = controller.emitterOrigin;
+    final t = controller.elapsed;
+    for (var ring = 0; ring < 2; ring++) {
+      final phase = (t * 0.75 + ring * 0.5) % 1;
+      final r = 1.9 + phase * 3.4;
+      _strokePaint
+        ..color = (ring == 0
+                ? WorldVisualTheme.abyss.accent
+                : WorldVisualTheme.abyss.highlight)
+            .withValues(alpha: alpha * (1 - phase))
+        ..strokeWidth = 0.075;
+      canvas.drawCircle(Offset(origin.x, origin.y), r, _strokePaint);
+    }
   }
 
   void _drawGardenMagicCircle(Canvas canvas) {
@@ -1918,7 +2363,8 @@ class WorldDanmakuLayer extends Component
 
   void _drawGardenPetal(Canvas canvas, DanmakuBullet b) {
     final fadeIn = (b.age / 0.18).clamp(0.0, 1.0);
-    final fadeOut = ((b.maxAge - b.age) / 0.7).clamp(0.0, 1.0);
+    final fadeWindow = b.dissipating ? 0.85 : 0.7;
+    final fadeOut = ((b.maxAge - b.age) / fadeWindow).clamp(0.0, 1.0);
     final opacity = fadeIn * fadeOut;
     if (opacity <= 0.01) return;
 
@@ -1927,9 +2373,11 @@ class WorldDanmakuLayer extends Component
     canvas.translate(b.x, b.y);
     canvas.rotate(b.angle);
 
-    _trailPaint.color = _petalTrailColors[palette].withValues(
-      alpha: opacity * 0.36,
-    );
+    _trailPaint
+      ..strokeWidth = 0.065
+      ..color = _petalTrailColors[palette].withValues(
+        alpha: opacity * 0.36,
+      );
     canvas.drawLine(const Offset(-1.25, 0), const Offset(-0.42, 0), _trailPaint);
 
     final halo = _petalHalos[palette];
@@ -1951,7 +2399,8 @@ class WorldDanmakuLayer extends Component
 
   void _drawGardenOrb(Canvas canvas, DanmakuBullet b) {
     final fadeIn = (b.age / 0.15).clamp(0.0, 1.0);
-    final fadeOut = ((b.maxAge - b.age) / 0.6).clamp(0.0, 1.0);
+    final fadeWindow = b.dissipating ? 0.85 : 0.6;
+    final fadeOut = ((b.maxAge - b.age) / fadeWindow).clamp(0.0, 1.0);
     final opacity = fadeIn * fadeOut;
     if (opacity <= 0.01) return;
 
@@ -1969,7 +2418,8 @@ class WorldDanmakuLayer extends Component
 
   void _drawNeonDecoy(Canvas canvas, DanmakuBullet b) {
     final fadeIn = (b.age / 0.16).clamp(0.0, 1.0);
-    final fadeOut = ((b.maxAge - b.age) / 0.55).clamp(0.0, 1.0);
+    final fadeWindow = b.dissipating ? 0.85 : 0.55;
+    final fadeOut = ((b.maxAge - b.age) / fadeWindow).clamp(0.0, 1.0);
     final shimmer = 0.58 + 0.12 * math.sin(b.age * 16 + b.wobblePhase);
     final opacity = (fadeIn * fadeOut * shimmer).clamp(0.0, 0.85);
     if (opacity <= 0.01) return;
@@ -2031,9 +2481,48 @@ class WorldDanmakuLayer extends Component
     canvas.restore();
   }
 
+  void _drawNeonLaser(Canvas canvas, DanmakuBullet b) {
+    final fadeIn = (b.age / 0.12).clamp(0.0, 1.0);
+    final fadeWindow = b.dissipating ? 0.85 : 0.45;
+    final fadeOut = ((b.maxAge - b.age) / fadeWindow).clamp(0.0, 1.0);
+    final opacity = fadeIn * fadeOut;
+    if (opacity <= 0.01) return;
+
+    final color = switch (b.palette) {
+      0 => WorldVisualTheme.neon.accent,
+      1 => const Color(0xFFD06BFF),
+      _ => WorldVisualTheme.neon.highlight,
+    };
+
+    canvas.save();
+    canvas.translate(b.x, b.y);
+    canvas.rotate(b.angle);
+
+    _trailPaint
+      ..color = color.withValues(alpha: opacity * 0.34)
+      ..strokeWidth = 0.34;
+    canvas.drawLine(const Offset(-1.25, 0), const Offset(0.55, 0), _trailPaint);
+
+    final dart = Path()
+      ..moveTo(0.75, 0)
+      ..lineTo(-0.35, -0.24)
+      ..lineTo(-0.12, 0)
+      ..lineTo(-0.35, 0.24)
+      ..close();
+    _fillPaint.color = color.withValues(alpha: opacity * 0.92);
+    canvas.drawPath(dart, _fillPaint);
+    _trailPaint
+      ..color = const Color(0xFFFFFFFF).withValues(alpha: opacity * 0.95)
+      ..strokeWidth = 0.095;
+    canvas.drawLine(const Offset(-0.45, 0), const Offset(0.62, 0), _trailPaint);
+
+    canvas.restore();
+  }
+
   void _drawAbyssEgg(Canvas canvas, DanmakuBullet b) {
     final fadeIn = (b.age / 0.18).clamp(0.0, 1.0);
-    final fadeOut = ((b.maxAge - b.age) / 0.65).clamp(0.0, 1.0);
+    final fadeWindow = b.dissipating ? 0.85 : 0.65;
+    final fadeOut = ((b.maxAge - b.age) / fadeWindow).clamp(0.0, 1.0);
     final opacity = fadeIn * fadeOut;
     if (opacity <= 0.01) return;
 
@@ -2080,6 +2569,35 @@ class WorldDanmakuLayer extends Component
     canvas.drawCircle(Offset.zero, r, _strokePaint);
 
     canvas.restore();
+  }
+
+  void _drawAbyssPearl(Canvas canvas, DanmakuBullet b) {
+    final fadeIn = (b.age / 0.16).clamp(0.0, 1.0);
+    final fadeWindow = b.dissipating ? 0.85 : 0.6;
+    final fadeOut = ((b.maxAge - b.age) / fadeWindow).clamp(0.0, 1.0);
+    final opacity = fadeIn * fadeOut;
+    if (opacity <= 0.01) return;
+
+    final color = switch (b.palette) {
+      0 => WorldVisualTheme.abyss.accent,
+      1 => WorldVisualTheme.abyss.highlight,
+      _ => const Color(0xFFFFE599),
+    };
+    final center = Offset(b.x, b.y);
+    final r = b.radius;
+
+    _fillPaint.color = color.withValues(alpha: opacity * 0.28);
+    canvas.drawCircle(center, r * 1.85, _fillPaint);
+    _fillPaint.color = const Color(0xFF04181E).withValues(alpha: opacity * 0.72);
+    canvas.drawCircle(center, r + 0.07, _fillPaint);
+    _fillPaint.color = color.withValues(alpha: opacity * 0.92);
+    canvas.drawCircle(center, r, _fillPaint);
+    _fillPaint.color = const Color(0xFFFFFFFF).withValues(alpha: opacity * 0.95);
+    canvas.drawCircle(center - Offset(r * 0.22, r * 0.22), r * 0.42, _fillPaint);
+    _strokePaint
+      ..color = const Color(0xFFFFFFFF).withValues(alpha: opacity * 0.55)
+      ..strokeWidth = 0.055;
+    canvas.drawCircle(center, r, _strokePaint);
   }
 }
 
@@ -2128,8 +2646,8 @@ String selectDanmakuHint(PinballWorld world, PinballDifficulty difficulty) {
     PinballWorld.garden =>
       '[$tierName] 동심원 꽃잎 탄막이 보드 전역으로 펼쳐집니다. 공이 스치면 파동이 일고, 보스 방어막을 깨면 탄막이 일제 소거됩니다.',
     PinballWorld.neon =>
-      '[$tierName] 공과 닮은 반투명 페이크탄이 쏟아지고 자율 이동 드론이 경로를 견제합니다. 드론을 치면 기절시키며 +5,000점!',
+      '[$tierName] 반투명 페이크탄과 자율 이동 드론이 경로를 방해하며, 보스전에서는 네온 감시자가 플라즈마 침탄을 추가 발사합니다. 드론을 치면 기절시키며 +1,500점!',
     PinballWorld.abyss =>
-      '[$tierName] 대조류가 보드 전체 폭으로 확장되며, 공과 흡사한 물고기 알이 무리지어 산란·낙하합니다. 공으로 알을 터뜨리며 시야를 확보하세요.',
+      '[$tierName] 대조류가 보드 전체 폭으로 확장되고 물고기 알이 산란·낙하하며, 보스전에서는 심연의 파수꾼이 진주 탄막을 추가 방출합니다.',
   };
 }

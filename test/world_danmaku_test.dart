@@ -1,9 +1,13 @@
+import 'dart:ui' show Color;
+
 import 'package:flame_forge2d/flame_forge2d.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mon_pinball/boss_encounter.dart';
+import 'package:mon_pinball/pinball_game.dart';
 import 'package:mon_pinball/pinball_progress.dart';
 import 'package:mon_pinball/world_danmaku.dart';
 import 'package:mon_pinball/world_devices.dart';
+import 'package:mon_pinball/world_obstacles.dart';
 
 import 'support/pinball_test_harness.dart';
 import 'world_obstacles_test.dart' show loadWorld, placeBall;
@@ -233,12 +237,14 @@ void main() {
         isTrue,
       );
 
-      // Direct strike deflects the ball cleanly, stuns drone, and scores +5,000.
+      // Direct strike deflects the ball laterally/downward, stuns drone,
+      // awards +1,500 bonus without inflating combo, and reboots after 1.8s.
       final scoreBefore = game.hud.value.score;
+      final comboBefore = game.hud.value.combo;
       final ball = placeBall(
         game,
-        Vector2(drone.x - 1.5, drone.y),
-        Vector2(28, 0),
+        Vector2(drone.x - 1.4, drone.y - 0.6),
+        Vector2(18, 12),
       );
       for (var frame = 0; frame < 6 && drone.state != NeonDroneState.stunned; frame++) {
         game.stepEngine();
@@ -246,8 +252,10 @@ void main() {
       expect(drone.state, NeonDroneState.stunned);
       expect(drone.stunRemaining, greaterThan(1.4));
       expect(game.danmaku.dronesHitCount, 1);
-      expect(game.hud.value.score - scoreBefore, greaterThanOrEqualTo(5000));
-      expect(ball.body.linearVelocity.length, inInclusiveRange(23.5, 48.5));
+      expect(game.hud.value.score - scoreBefore, greaterThanOrEqualTo(1500));
+      expect(game.hud.value.combo, comboBefore);
+      expect(ball.body.linearVelocity.y, greaterThanOrEqualTo(3.5));
+      expect(ball.body.linearVelocity.length, inInclusiveRange(13.5, 29.0));
 
       // After 1.8s of game time the drone reboots back to patrol.
       placeBall(game, Vector2(14, 46), Vector2.zero());
@@ -440,7 +448,7 @@ void main() {
       expect(a.elapsed, elapsed);
     });
 
-    testWidgets('drain and restart clear bullets and reset danmaku cleanly', (
+    testWidgets('drain scatters bullets smoothly while restart resets immediately', (
       tester,
     ) async {
       final game = await loadWorld(
@@ -459,8 +467,16 @@ void main() {
       }
       expect(game.danmaku.bullets, isNotEmpty);
 
+      // Returning to plunger scatters bullets instead of hard-wiping them.
       placeBall(game, Vector2(14, 62), Vector2.zero());
       game.stepEngine(stepTime: 0);
+      expect(game.danmaku.bullets, isNotEmpty);
+      expect(game.danmaku.bullets.every((b) => b.dissipating), isTrue);
+
+      // Stepping while waiting on the plunger smoothly fades them all out.
+      for (var frame = 0; frame < 85; frame++) {
+        game.stepEngine();
+      }
       expect(game.danmaku.bullets, isEmpty);
 
       game.releaseLauncher();
@@ -470,9 +486,168 @@ void main() {
       }
       expect(game.danmaku.bullets, isNotEmpty);
 
+      // Explicit restart performs a clean immediate reset.
       game.restartGame();
       expect(game.danmaku.bullets, isEmpty);
       expect(game.danmaku.elapsed, 0);
     });
+
+    testWidgets('neon and abyss bosses fire dedicated boss-only danmaku patterns', (
+      tester,
+    ) async {
+      for (final (world, bossKind) in const [
+        (PinballWorld.neon, DanmakuBulletKind.neonLaser),
+        (PinballWorld.abyss, DanmakuBulletKind.abyssPearl),
+      ]) {
+        final bossController = WorldDanmakuController()
+          ..configure(
+            world: world,
+            difficulty: PinballDifficulty.hard,
+            bossStage: true,
+            stageStep: 2,
+          );
+        final stageController = WorldDanmakuController()
+          ..configure(
+            world: world,
+            difficulty: PinballDifficulty.hard,
+            bossStage: false,
+            stageStep: 0,
+          );
+        final boss = BossEncounter()
+          ..configure(
+            shieldHits: 4,
+            exposureSeconds: 3,
+            attackInterval: 5.5,
+            pattern: world == PinballWorld.neon
+                ? BossPattern.neon
+                : BossPattern.abyss,
+          )
+          ..start();
+        for (var i = 0; i < 180; i++) {
+          boss.update(1 / 60);
+          bossController.updateDanmaku(
+            dt: 1 / 60,
+            ballActive: true,
+            ballFrom: null,
+            ball: null,
+            boss: boss,
+          );
+          stageController.updateDanmaku(
+            dt: 1 / 60,
+            ballActive: true,
+            ballFrom: null,
+            ball: null,
+            boss: boss..visible = false,
+          );
+          boss.visible = true;
+        }
+        expect(
+          bossController.bullets.any((b) => b.kind == bossKind),
+          isTrue,
+          reason: '${world.name} boss should fire ${bossKind.name}.',
+        );
+        expect(
+          stageController.bullets.any((b) => b.kind == bossKind),
+          isFalse,
+          reason: 'Non-boss ${world.name} stage should not fire ${bossKind.name}.',
+        );
+      }
+    });
+
+    testWidgets(
+      'advancing across all 9 stages activates every required obstacle without omissions',
+      (tester) async {
+        final game = await loadWorld(
+          tester,
+          PinballWorld.garden,
+          configuration: const RunConfiguration(
+            mode: PinballMode.stage,
+            stageIndex: 0,
+            difficulty: PinballDifficulty.normal,
+          ),
+        );
+        for (var stage = 0; stage < pinballStages.length; stage++) {
+          final def = pinballStages[stage];
+          expect(game.configuration!.stageIndex, stage);
+          expect(game.currentWorld, def.world);
+          expect(game.danmaku.world, def.world);
+
+          // Shared obstacles: 3 slingshots, 4 targets, 3 jewels, 1 moon, 2 posts (except abyss).
+          expect(game.world.children.whereType<Slingshot>(), hasLength(3));
+          expect(game.world.children.whereType<DropTarget>(), hasLength(4));
+          final bumpers = game.world.children.whereType<Bumper>().toList();
+          expect(
+            bumpers.where((b) => b.style == BumperStyle.jewel && b.body.isActive),
+            hasLength(3),
+          );
+          expect(
+            bumpers.where((b) => b.style == BumperStyle.moon && b.body.isActive),
+            hasLength(1),
+          );
+          expect(
+            bumpers.where((b) => b.style == BumperStyle.post && b.body.isActive),
+            hasLength(def.world == PinballWorld.abyss ? 0 : 2),
+          );
+
+          // World-specific primary & secondary devices.
+          final flaps = game.world.children.whereType<GardenPetalFlap>();
+          final lotus = game.world.children.whereType<GardenLotusScoop>().single;
+          final electrode = game.world.children.whereType<NeonElectrode>().single;
+          final rail = game.world.children.whereType<NeonBoostRail>().single;
+          final sluices = game.world.children.whereType<AbyssSluice>();
+          final current = game.world.children.whereType<AbyssCurrent>().single;
+
+          expect(flaps.every((f) => f.body.isActive), def.world == PinballWorld.garden);
+          expect(lotus.isActive, def.world == PinballWorld.garden && stage % 3 != 0);
+          expect(electrode.body.isActive, def.world == PinballWorld.neon);
+          expect(rail.isActive, def.world == PinballWorld.neon && stage % 3 != 0);
+          expect(sluices.every((s) => s.body.isActive), def.world == PinballWorld.abyss);
+          expect(current.isActive, def.world == PinballWorld.abyss && stage % 3 != 0);
+          expect(game.boss.visible, def.goal == StageGoal.boss);
+          expect(
+            game.world.children.whereType<EncounterLaneGate>().length,
+            greaterThanOrEqualTo(def.world == PinballWorld.garden ? 1 : 2),
+          );
+
+          if (stage < pinballStages.length - 1) {
+            // Clear current stage cleanly and advance to the next.
+            game.releaseLauncher();
+            switch (def.goal) {
+              case StageGoal.score:
+                game.addScore(15000, Vector2(14, 22), const Color(0xFFFFFFFF), 'test');
+              case StageGoal.combo:
+                for (var i = 0; i < def.target; i++) {
+                  game.addScore(100, Vector2(14, 22), const Color(0xFFFFFFFF), 'test');
+                }
+              case StageGoal.bloom:
+                for (final id in ['jewel-left', 'jewel-right', 'jewel-center']) {
+                  game.addScore(100, Vector2(14, 22), const Color(0xFFFFFFFF), 'test', hitId: id);
+                }
+                placeBall(game, Vector2(14, 4), Vector2.zero());
+              case StageGoal.targets:
+                for (final id in ['target-0', 'target-1', 'target-2', 'target-3']) {
+                  game.addScore(100, Vector2(14, 22), const Color(0xFFFFFFFF), 'test', hitId: id);
+                }
+                placeBall(game, Vector2(14, 4), Vector2.zero());
+              case StageGoal.boss:
+                for (var i = 0; i < game.boss.requiredShieldHits; i++) {
+                  game.boss.chargeShield();
+                }
+                while (!game.boss.defeated) {
+                  placeBall(game, game.boss.position + Vector2(5, 0), Vector2.zero());
+                  game.stepEngine(stepTime: 0);
+                  placeBall(game, game.boss.position, Vector2.zero());
+                  game.stepEngine(stepTime: 0);
+                }
+            }
+            game.stepEngine(stepTime: 0);
+            expect(game.stageCleared, isTrue, reason: 'Stage ${def.number} should clear.');
+            game.advanceStage();
+            await tester.pump();
+            game.stepEngine(stepTime: 0);
+          }
+        }
+      },
+    );
   });
 }
