@@ -598,8 +598,7 @@ class WorldDanmakuLayer extends Component
 
   void _drawGardenPetal(Canvas canvas, DanmakuBullet b) {
     final fadeIn = (b.age / 0.18).clamp(0.0, 1.0);
-    final fadeWindow = b.dissipating ? 0.85 : 0.7;
-    final fadeOut = ((b.maxAge - b.age) / fadeWindow).clamp(0.0, 1.0);
+    final fadeOut = ((b.maxAge - b.age) / 0.7).clamp(0.0, 1.0);
     final opacity = fadeIn * fadeOut;
     if (opacity <= 0.01) return;
 
@@ -634,8 +633,7 @@ class WorldDanmakuLayer extends Component
 
   void _drawGardenOrb(Canvas canvas, DanmakuBullet b) {
     final fadeIn = (b.age / 0.15).clamp(0.0, 1.0);
-    final fadeWindow = b.dissipating ? 0.85 : 0.6;
-    final fadeOut = ((b.maxAge - b.age) / fadeWindow).clamp(0.0, 1.0);
+    final fadeOut = ((b.maxAge - b.age) / 0.6).clamp(0.0, 1.0);
     final opacity = fadeIn * fadeOut;
     if (opacity <= 0.01) return;
 
@@ -659,8 +657,7 @@ class WorldDanmakuLayer extends Component
 
   void _drawNeonDecoy(Canvas canvas, DanmakuBullet b) {
     final fadeIn = (b.age / 0.16).clamp(0.0, 1.0);
-    final fadeWindow = b.dissipating ? 0.85 : 0.55;
-    final fadeOut = ((b.maxAge - b.age) / fadeWindow).clamp(0.0, 1.0);
+    final fadeOut = ((b.maxAge - b.age) / 0.55).clamp(0.0, 1.0);
     final shimmer = 0.58 + 0.12 * math.sin(b.age * 16 + b.wobblePhase);
     final opacity = (fadeIn * fadeOut * shimmer).clamp(0.0, 0.85);
     if (opacity <= 0.01) return;
@@ -726,8 +723,7 @@ class WorldDanmakuLayer extends Component
 
   void _drawNeonLaser(Canvas canvas, DanmakuBullet b) {
     final fadeIn = (b.age / 0.12).clamp(0.0, 1.0);
-    final fadeWindow = b.dissipating ? 0.85 : 0.45;
-    final fadeOut = ((b.maxAge - b.age) / fadeWindow).clamp(0.0, 1.0);
+    final fadeOut = ((b.maxAge - b.age) / 0.45).clamp(0.0, 1.0);
     final opacity = fadeIn * fadeOut;
     if (opacity <= 0.01) return;
 
@@ -764,8 +760,7 @@ class WorldDanmakuLayer extends Component
 
   void _drawAbyssEgg(Canvas canvas, DanmakuBullet b) {
     final fadeIn = (b.age / 0.18).clamp(0.0, 1.0);
-    final fadeWindow = b.dissipating ? 0.85 : 0.65;
-    final fadeOut = ((b.maxAge - b.age) / fadeWindow).clamp(0.0, 1.0);
+    final fadeOut = ((b.maxAge - b.age) / 0.65).clamp(0.0, 1.0);
     final opacity = fadeIn * fadeOut;
     if (opacity <= 0.01) return;
 
@@ -820,8 +815,7 @@ class WorldDanmakuLayer extends Component
 
   void _drawAbyssPearl(Canvas canvas, DanmakuBullet b) {
     final fadeIn = (b.age / 0.16).clamp(0.0, 1.0);
-    final fadeWindow = b.dissipating ? 0.85 : 0.6;
-    final fadeOut = ((b.maxAge - b.age) / fadeWindow).clamp(0.0, 1.0);
+    final fadeOut = ((b.maxAge - b.age) / 0.6).clamp(0.0, 1.0);
     final opacity = fadeIn * fadeOut;
     if (opacity <= 0.01) return;
 

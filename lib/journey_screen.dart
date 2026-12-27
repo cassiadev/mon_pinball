@@ -1579,7 +1579,12 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && !_paused) _pauseRun();
+    if (state != AppLifecycleState.resumed &&
+        !_paused &&
+        !_game.stageCleared &&
+        !_game.hud.value.gameOver) {
+      _pauseRun();
+    }
   }
 
   void _pauseRun() {
@@ -1633,7 +1638,12 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
   Widget build(BuildContext context) => PopScope(
     canPop: _allowExit,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) _pauseRun();
+      if (!didPop &&
+          !_paused &&
+          !_game.stageCleared &&
+          !_game.hud.value.gameOver) {
+        _pauseRun();
+      }
     },
     child: PinballScreen(
       gameFactory: () => _game,

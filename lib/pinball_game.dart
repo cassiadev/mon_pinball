@@ -663,7 +663,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
         ? 2
         : 1;
     boss.pause();
-    danmaku.scatterForBallReset();
+    danmaku.releaseForBallReset();
     cancelAllInput();
     _resetBall();
     _status = '스테이지 클리어 · 별 $_stageStars개';
@@ -1146,7 +1146,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
 
   void _drainBall() {
     boss.pause();
-    danmaku.scatterForBallReset();
+    danmaku.releaseForBallReset();
     _clearCombatEffects();
     _combo = 0;
     cancelAllInput();
@@ -1179,7 +1179,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
 
   void _rearmBall({double impactSpeed = 0}) {
     boss.pause();
-    danmaku.scatterForBallReset();
+    danmaku.releaseForBallReset();
     _isChargingLauncher = false;
     _launchCharge = 0;
     _launcherView.charge = 0;

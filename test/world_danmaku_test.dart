@@ -660,7 +660,7 @@ void main() {
       expect(a.elapsed, elapsed);
     });
 
-    testWidgets('drain scatters bullets smoothly while restart resets immediately', (
+    testWidgets('drain lets live bullets fall off naturally without new spawns while restart resets immediately', (
       tester,
     ) async {
       final game = await loadWorld(
@@ -679,14 +679,30 @@ void main() {
       }
       expect(game.danmaku.bullets, isNotEmpty);
 
-      // Returning to plunger scatters bullets instead of hard-wiping them.
+      // Returning to plunger stops new spawns without evaporating live bullets.
       placeBall(game, Vector2(14, 62), Vector2.zero());
       game.stepEngine(stepTime: 0);
-      expect(game.danmaku.bullets, isNotEmpty);
-      expect(game.danmaku.bullets.every((b) => b.dissipating), isTrue);
+      final countAtDrain = game.danmaku.bullets.length;
+      expect(countAtDrain, greaterThan(0));
+      expect(game.danmaku.bullets.every((b) => b.fallingOut), isTrue);
+      final avgYBefore =
+          game.danmaku.bullets.fold<double>(0, (sum, b) => sum + b.y) /
+          countAtDrain;
 
-      // Stepping while waiting on the plunger smoothly fades them all out.
-      for (var frame = 0; frame < 85; frame++) {
+      // After 1 second on the plunger, bullets are still falling downward
+      // rather than evaporating mid-air, and no extra bullets have spawned.
+      for (var frame = 0; frame < 60; frame++) {
+        game.stepEngine();
+      }
+      expect(game.danmaku.bullets, isNotEmpty);
+      expect(game.danmaku.bullets.length, lessThanOrEqualTo(countAtDrain));
+      final avgYAfter =
+          game.danmaku.bullets.fold<double>(0, (sum, b) => sum + b.y) /
+          game.danmaku.bullets.length;
+      expect(avgYAfter, greaterThan(avgYBefore + 3.0));
+
+      // Within a few seconds every remaining bullet naturally exits below the board.
+      for (var frame = 0; frame < 300; frame++) {
         game.stepEngine();
       }
       expect(game.danmaku.bullets, isEmpty);
@@ -702,6 +718,68 @@ void main() {
       game.restartGame();
       expect(game.danmaku.bullets, isEmpty);
       expect(game.danmaku.elapsed, 0);
+    });
+
+    test('releaseForBallReset lets neon and abyss bullets fall off naturally without new spawns', () {
+      for (final world in const [PinballWorld.neon, PinballWorld.abyss]) {
+        final controller = WorldDanmakuController()
+          ..configure(
+            world: world,
+            difficulty: PinballDifficulty.lunatic,
+            bossStage: true,
+            stageStep: 2,
+          );
+        final boss = BossEncounter()
+          ..configure(
+            shieldHits: 4,
+            exposureSeconds: 3,
+            attackInterval: 5.5,
+            pattern: world == PinballWorld.neon
+                ? BossPattern.neon
+                : BossPattern.abyss,
+          )
+          ..start();
+        for (var i = 0; i < 240; i++) {
+          boss.update(1 / 60);
+          controller.updateDanmaku(
+            dt: 1 / 60,
+            ballActive: true,
+            ballFrom: null,
+            ball: null,
+            boss: boss,
+          );
+        }
+        final beforeCount = controller.bullets.length;
+        expect(beforeCount, greaterThan(0), reason: 'world=$world');
+
+        controller.releaseForBallReset();
+        expect(controller.bullets.length, beforeCount, reason: 'world=$world');
+        expect(
+          controller.bullets.every((b) => b.fallingOut),
+          isTrue,
+          reason: 'world=$world',
+        );
+
+        for (var i = 0; i < 360; i++) {
+          controller.updateDanmaku(
+            dt: 1 / 60,
+            ballActive: false,
+            ballFrom: null,
+            ball: null,
+            boss: boss,
+          );
+          expect(
+            controller.bullets.length,
+            lessThanOrEqualTo(beforeCount),
+            reason: 'no new spawns while falling out in $world',
+          );
+        }
+        expect(
+          controller.bullets,
+          isEmpty,
+          reason: 'all bullets in $world should clear off bottom within 6s',
+        );
+      }
     });
 
     test('neon and abyss bosses fire dedicated boss-only danmaku without decoy/egg cap eviction', () {

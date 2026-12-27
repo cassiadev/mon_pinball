@@ -53,7 +53,7 @@ class DanmakuBullet {
   double age = 0;
   bool grazed = false;
   double grazeFlash = 0;
-  bool dissipating = false;
+  bool fallingOut = false;
 }
 
 class NeonSentinelDrone {
@@ -335,9 +335,10 @@ class WorldDanmakuController {
     }
   }
 
-  /// Gracefully scatters and fades live projectiles when the ball drains or
-  /// returns to the starting plunger instead of popping them out abruptly.
-  void scatterForBallReset() {
+  /// Stops spawning new waves when the ball drains or returns to the starting
+  /// plunger while letting already-live bullets fall naturally off the bottom
+  /// of the board instead of evaporating mid-air.
+  void releaseForBallReset() {
     _pendingEggs.clear();
     _swellElapsed = 0;
     _waveCooldown = switch (_world) {
@@ -350,29 +351,11 @@ class WorldDanmakuController {
     _wasBossAttacking = false;
 
     for (final b in _bullets) {
-      if (b.dissipating) continue;
-      b.dissipating = true;
-      final fadeLife = 0.72 + _sampleUnit() * 0.42;
-      b.maxAge = math.min(b.maxAge, b.age + fadeLife);
-      switch (b.kind) {
-        case DanmakuBulletKind.gardenPetal:
-        case DanmakuBulletKind.gardenOrb:
-          final dx = b.x - _lastEmitterOrigin.x;
-          final dy = b.y - _lastEmitterOrigin.y;
-          final dist = math.sqrt(dx * dx + dy * dy);
-          final nx = dist > 0.1 ? dx / dist : (_sampleUnit() - 0.5);
-          final ny = dist > 0.1 ? dy / dist : 1.0;
-          b.vx = b.vx * 0.65 + nx * (2.6 + _sampleUnit() * 2.4);
-          b.vy = b.vy * 0.65 + ny * (2.6 + _sampleUnit() * 2.4);
-        case DanmakuBulletKind.neonDecoy:
-        case DanmakuBulletKind.neonLaser:
-          b.vx = b.vx * 0.55 + (_sampleUnit() - 0.5) * 5.0;
-          b.vy = b.vy * 0.35 - 1.2 + (_sampleUnit() - 0.5) * 3.0;
-        case DanmakuBulletKind.abyssEgg:
-        case DanmakuBulletKind.abyssPearl:
-          b.vx = b.vx * 0.5 + (_sampleUnit() - 0.5) * 3.8;
-          b.vy = -2.2 - _sampleUnit() * 2.6;
-      }
+      if (b.fallingOut) continue;
+      b.fallingOut = true;
+      // Preserve enough lifetime so every bullet naturally clears the bottom
+      // edge of the table under gravity instead of vanishing mid-air.
+      b.maxAge = math.max(b.maxAge, b.age + 12.0);
     }
 
     for (final band in _tidalBands) {
@@ -938,19 +921,19 @@ class WorldDanmakuController {
     if (kindCap != null) {
       var kindCount = 0;
       var oldestKindIndex = -1;
-      var oldestDissipatingKindIndex = -1;
+      var oldestFallingKindIndex = -1;
       for (var i = 0; i < _bullets.length; i++) {
         final existing = _bullets[i];
         if (existing.kind != bullet.kind) continue;
         kindCount++;
         if (oldestKindIndex == -1) oldestKindIndex = i;
-        if (existing.dissipating && oldestDissipatingKindIndex == -1) {
-          oldestDissipatingKindIndex = i;
+        if (existing.fallingOut && oldestFallingKindIndex == -1) {
+          oldestFallingKindIndex = i;
         }
       }
       if (kindCount >= kindCap) {
-        final dropIndex = oldestDissipatingKindIndex != -1
-            ? oldestDissipatingKindIndex
+        final dropIndex = oldestFallingKindIndex != -1
+            ? oldestFallingKindIndex
             : oldestKindIndex;
         if (dropIndex != -1) {
           _bullets.removeAt(dropIndex);
@@ -958,7 +941,7 @@ class WorldDanmakuController {
       }
     }
     if (_bullets.length >= cap) {
-      final dropIndex = _bullets.indexWhere((b) => b.dissipating);
+      final dropIndex = _bullets.indexWhere((b) => b.fallingOut);
       _bullets.removeAt(dropIndex != -1 ? dropIndex : 0);
     }
     _bullets.add(bullet);
@@ -1117,6 +1100,7 @@ class WorldDanmakuController {
           maxAge: maxAge,
           angularCurve: angularCurve,
           radialPulse: radialPulse,
+          wobblePhase: i * 0.7,
           palette: palette,
         ),
         cap: maxGardenBullets,
@@ -1766,30 +1750,39 @@ class WorldDanmakuController {
       switch (b.kind) {
         case DanmakuBulletKind.gardenPetal:
         case DanmakuBulletKind.gardenOrb:
-          if (b.angularCurve != 0) {
-            // Spiral curvature blooms gracefully near the origin, then decays so
-            // concentric flower waves sweep cleanly across the lower playfield.
-            final turn = b.angularCurve * math.exp(-b.age * 0.75) * dt;
-            final c = math.cos(turn);
-            final s = math.sin(turn);
-            final nvx = b.vx * c - b.vy * s;
-            final nvy = b.vx * s + b.vy * c;
-            b.vx = nvx;
-            b.vy = nvy;
+          if (b.fallingOut) {
+            // Once the boss pauses, floating petals/orbs lose spell lift and
+            // drift gracefully downward like falling cherry blossoms.
+            b.vx *= math.exp(-0.9 * dt);
+            b.vy = math.min(20.0, b.vy + 15.0 * dt);
+            final flutter = math.sin(b.age * 3.8 + b.wobblePhase) * 1.2;
+            b.x += (b.vx + flutter) * dt;
+            b.y += b.vy * dt;
+          } else {
+            if (b.angularCurve != 0) {
+              // Spiral curvature blooms gracefully near the origin, then decays so
+              // concentric flower waves sweep cleanly across the lower playfield.
+              final turn = b.angularCurve * math.exp(-b.age * 0.75) * dt;
+              final c = math.cos(turn);
+              final s = math.sin(turn);
+              final nvx = b.vx * c - b.vy * s;
+              final nvy = b.vx * s + b.vy * c;
+              b.vx = nvx;
+              b.vy = nvy;
+            }
+            final pulseScale = b.radialPulse == 0
+                ? 1.0
+                : 1.0 + b.radialPulse * math.sin(b.age * 3.8);
+            b.x += b.vx * pulseScale * dt;
+            b.y += b.vy * pulseScale * dt;
           }
-          if (b.dissipating) {
-            b.vx *= math.exp(-1.4 * dt);
-            b.vy *= math.exp(-1.4 * dt);
-          }
-          final pulseScale = b.radialPulse == 0
-              ? 1.0
-              : 1.0 + b.radialPulse * math.sin(b.age * 3.8);
-          b.x += b.vx * pulseScale * dt;
-          b.y += b.vy * pulseScale * dt;
           b.angle = math.atan2(b.vy, b.vx);
 
         case DanmakuBulletKind.neonLaser:
-          if (b.angularCurve != 0 && !b.dissipating) {
+          if (b.fallingOut) {
+            b.vx *= math.exp(-0.8 * dt);
+            b.vy = math.min(26.0, b.vy + 20.0 * dt);
+          } else if (b.angularCurve != 0) {
             final turn = b.angularCurve * math.exp(-b.age * 0.6) * dt;
             final c = math.cos(turn);
             final s = math.sin(turn);
@@ -1798,43 +1791,44 @@ class WorldDanmakuController {
             b.vx = nvx;
             b.vy = nvy;
           }
-          if (b.dissipating) {
-            b.vx *= math.exp(-1.8 * dt);
-            b.vy *= math.exp(-1.8 * dt);
-          }
           b.x += b.vx * dt;
           b.y += b.vy * dt;
           b.angle = math.atan2(b.vy, b.vx);
 
         case DanmakuBulletKind.neonDecoy:
-          if (b.dissipating) {
-            b.vx *= math.exp(-1.7 * dt);
-            b.vy *= math.exp(-1.7 * dt);
-            b.x += b.vx * dt;
-            b.y += b.vy * dt;
-          } else {
-            // Pinball-like gravity and virtual rebounds off walls & bumpers.
-            b.vy += 26.0 * dt;
-            b.vx *= math.exp(-0.08 * dt);
-            b.x += b.vx * dt;
-            b.y += b.vy * dt;
-            if (b.x < 1.85) {
-              b.x = 1.85;
-              b.vx = b.vx.abs() * 0.82;
-            } else if (b.x > 23.55) {
-              b.x = 23.55;
-              b.vx = -b.vx.abs() * 0.82;
-            }
-            if (b.y < 1.8) {
-              b.y = 1.8;
-              b.vy = b.vy.abs() * 0.8;
-            }
-            _bounceOffVirtualBumpers(b, _neonVirtualBumpers, restitution: 1.05);
+          // Keep full pinball gravity and virtual rebounds so decoys naturally
+          // finish tumbling off the bottom of the board even after ball reset.
+          // While falling out, bumpers lose active kick energy so decoys settle
+          // smoothly off the bottom instead of pinballing upward indefinitely.
+          b.vy += 26.0 * dt;
+          b.vx *= math.exp((b.fallingOut ? -0.25 : -0.08) * dt);
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+          final wallBounce = b.fallingOut ? 0.55 : 0.82;
+          if (b.x < 1.85) {
+            b.x = 1.85;
+            b.vx = b.vx.abs() * wallBounce;
+          } else if (b.x > 23.55) {
+            b.x = 23.55;
+            b.vx = -b.vx.abs() * wallBounce;
           }
+          if (b.y < 1.8) {
+            b.y = 1.8;
+            b.vy = b.vy.abs() * (b.fallingOut ? 0.45 : 0.8);
+          }
+          _bounceOffVirtualBumpers(
+            b,
+            _neonVirtualBumpers,
+            restitution: b.fallingOut ? 0.48 : 1.05,
+            rollOffApex: b.fallingOut,
+          );
           b.angle = math.atan2(b.vy, b.vx);
 
         case DanmakuBulletKind.abyssPearl:
-          if (b.angularCurve != 0 && !b.dissipating) {
+          if (b.fallingOut) {
+            b.vx *= math.exp(-0.9 * dt);
+            b.vy = math.min(18.0, b.vy + 14.5 * dt);
+          } else if (b.angularCurve != 0) {
             final turn = b.angularCurve * math.exp(-b.age * 0.65) * dt;
             final c = math.cos(turn);
             final s = math.sin(turn);
@@ -1843,26 +1837,17 @@ class WorldDanmakuController {
             b.vx = nvx;
             b.vy = nvy;
           }
-          if (b.dissipating) {
-            b.vx *= math.exp(-1.5 * dt);
-            b.vy *= math.exp(-1.5 * dt);
-          }
           final sway = math.sin(b.age * 4.0 + b.wobblePhase) * 0.85;
           b.x += (b.vx + sway) * dt;
           b.y += b.vy * dt;
           b.angle = math.atan2(b.vy, b.vx);
 
         case DanmakuBulletKind.abyssEgg:
-          if (b.dissipating) {
-            final sway = math.sin(b.age * 5.0 + b.wobblePhase) * 1.8;
-            b.vx *= math.exp(-1.5 * dt);
-            b.x += (b.vx + sway) * dt;
-            b.y += b.vy * dt;
-          } else {
-            // Gentle underwater fall + buoyancy wobble + swept by active giant tides.
-            // Taper horizontal carry near walls so eggs disperse rather than stacking.
-            b.vy = math.min(22.0, b.vy + 16.5 * dt);
-            b.vx *= math.exp(-0.55 * dt);
+          // Gentle underwater fall + buoyancy wobble + swept by active tides.
+          // Even after returning to the plunger, eggs simply sink off the bottom.
+          b.vy = math.min(22.0, b.vy + 16.5 * dt);
+          b.vx *= math.exp(-0.55 * dt);
+          if (!b.fallingOut) {
             for (final band in _tidalBands) {
               if (band.isActive && band.region.contains(Offset(b.x, b.y))) {
                 final wallTaper = band.direction > 0
@@ -1880,20 +1865,25 @@ class WorldDanmakuController {
                 }
               }
             }
-            final wobble = math.sin(b.age * 4.4 + b.wobblePhase) * 1.45;
-            b.x += (b.vx + wobble) * dt;
-            b.y += b.vy * dt;
-            if (b.x < 1.95) {
-              b.x = 1.95;
-              b.vx = b.vx.abs() * 0.55 + 3.6;
-              b.vy = math.min(22.0, b.vy + 1.4);
-            } else if (b.x > 23.45) {
-              b.x = 23.45;
-              b.vx = -b.vx.abs() * 0.55 - 3.6;
-              b.vy = math.min(22.0, b.vy + 1.4);
-            }
-            _bounceOffVirtualBumpers(b, _abyssVirtualBumpers, restitution: 0.72);
           }
+          final wobble = math.sin(b.age * 4.4 + b.wobblePhase) * 1.45;
+          b.x += (b.vx + wobble) * dt;
+          b.y += b.vy * dt;
+          if (b.x < 1.95) {
+            b.x = 1.95;
+            b.vx = b.vx.abs() * 0.55 + 3.6;
+            b.vy = math.min(22.0, b.vy + 1.4);
+          } else if (b.x > 23.45) {
+            b.x = 23.45;
+            b.vx = -b.vx.abs() * 0.55 - 3.6;
+            b.vy = math.min(22.0, b.vy + 1.4);
+          }
+          _bounceOffVirtualBumpers(
+            b,
+            _abyssVirtualBumpers,
+            restitution: b.fallingOut ? 0.48 : 0.72,
+            rollOffApex: b.fallingOut,
+          );
           b.angle = math.atan2(b.vy, b.vx);
       }
 
@@ -1903,7 +1893,7 @@ class WorldDanmakuController {
       }
 
       // Hybrid graze interaction: visual-only wake / glitch / bubble pop.
-      if (hasBall && !b.dissipating) {
+      if (hasBall) {
         final dx = b.x - bx;
         final dy = b.y - by;
         final d2 = dx * dx + dy * dy;
@@ -1949,6 +1939,7 @@ class WorldDanmakuController {
     DanmakuBullet b,
     List<(double, double, double)> bumpers, {
     required double restitution,
+    bool rollOffApex = false,
   }) {
     for (final (cx, cy, r) in bumpers) {
       final dx = b.x - cx;
@@ -1965,7 +1956,11 @@ class WorldDanmakuController {
         if (dot < 0) {
           b.vx -= (1 + restitution) * dot * nx;
           b.vy -= (1 + restitution) * dot * ny;
+          if (rollOffApex && ny < -0.75 && b.vx.abs() < 2.5) {
+            b.vx += (dx >= 0 ? 1.0 : -1.0) * 3.8;
+          }
           if (b.kind == DanmakuBulletKind.neonDecoy &&
+              !b.fallingOut &&
               _sparks.length < maxSparks - 2) {
             _addSpark(
               DanmakuSpark(
