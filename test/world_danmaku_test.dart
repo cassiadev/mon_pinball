@@ -42,6 +42,33 @@ void main() {
       });
     }
 
+    for (final (difficulty, expectLegacyPetals) in const [
+      (PinballDifficulty.easy, true),
+      (PinballDifficulty.normal, false),
+    ]) {
+      testWidgets(
+        'garden ${difficulty.name} ${expectLegacyPetals ? 'keeps' : 'skips'} legacy BossEncounter petal generation',
+        (tester) async {
+          final game = await loadWorld(
+            tester,
+            PinballWorld.garden,
+            configuration: RunConfiguration(
+              mode: PinballMode.arcade,
+              world: PinballWorld.garden,
+              difficulty: difficulty,
+            ),
+          );
+          game.releaseLauncher();
+          placeBall(game, Vector2(14, 46), Vector2.zero());
+          for (var frame = 0; frame < 720; frame++) {
+            game.stepEngine();
+          }
+          expect(game.boss.petals.isNotEmpty, expectLegacyPetals);
+          expect(game.danmaku.bullets.isNotEmpty, !expectLegacyPetals);
+        },
+      );
+    }
+
     testWidgets('legacy mode without configuration mounts no danmaku layers', (
       tester,
     ) async {
@@ -200,7 +227,6 @@ void main() {
       },
     );
   });
-
   group('Neon City translucent decoys and sentient drones', () {
     for (final (difficulty, expectedCount) in const [
       (PinballDifficulty.normal, 1),

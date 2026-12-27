@@ -325,6 +325,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
       shieldHits: difficulty.shieldHits + world.shieldBonus,
       exposureSeconds: difficulty.exposureSeconds * world.exposureScale,
       attackInterval: difficulty.attackInterval * world.attackScale,
+      emitPetals: !difficulty.hasDanmaku,
     );
     boss.visible = _bossEnabled;
     danmaku.configure(
