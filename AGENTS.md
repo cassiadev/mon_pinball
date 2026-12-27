@@ -21,3 +21,8 @@
 
 작업 계획과 피드백 기록은 `docs/superpowers/`에 둡니다. 이 폴더는 Git에서
 제외되어 저장소에 올라가지 않습니다.
+
+- PR 초안은 `docs/superpowers/pr/`에 둡니다.
+- 검수·PR용 화면 캡처와 임시 갤러리·캡처 스크립트의 출력 경로는
+  `docs/superpowers/previews/<작업명>/`으로 통일합니다(`build/qa/` 등으로
+  분산하지 않습니다).

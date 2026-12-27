@@ -1,5 +1,5 @@
 // Host visual check: flutter test --no-pub test/danmaku_visual_gallery.dart
-// Writes LUNATIC and NORMAL production-screen captures to build/qa/.
+// Writes LUNATIC and NORMAL production-screen captures to docs/superpowers/previews/danmaku/.
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -89,7 +89,7 @@ void main() {
           final image = await boundary.toImage(pixelRatio: 2);
           final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
           final output = File(
-            'build/qa/danmaku-${world.name}-${difficulty.name}.png',
+            'docs/superpowers/previews/danmaku/danmaku-${world.name}-${difficulty.name}.png',
           );
           await output.parent.create(recursive: true);
           await output.writeAsBytes(bytes!.buffer.asUint8List());
@@ -139,7 +139,9 @@ void main() {
     await tester.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 2);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      final output = File('build/qa/danmaku-home-lunatic.png');
+      final output = File(
+        'docs/superpowers/previews/danmaku/danmaku-home-lunatic.png',
+      );
       await output.parent.create(recursive: true);
       await output.writeAsBytes(bytes!.buffer.asUint8List());
       image.dispose();
