@@ -1130,6 +1130,7 @@ class EncounterLaneGate extends BodyComponent<MonPinballGame> {
   final bool right;
   late final Fixture _fixture;
   bool _closed = false;
+  double _time = 0;
 
   Vector2 get _center => Vector2(
     right ? 21.3 : 4.9,
@@ -1151,6 +1152,7 @@ class EncounterLaneGate extends BodyComponent<MonPinballGame> {
 
   void selectWorld() {
     _closed = false;
+    _time = 0;
     _fixture.setSensor(true);
     body.setTransform(_center, 0);
     body.setActive(!right || game.currentWorld != PinballWorld.garden);
@@ -1159,6 +1161,7 @@ class EncounterLaneGate extends BodyComponent<MonPinballGame> {
   @override
   void update(double dt) {
     super.update(dt);
+    _time += dt;
     final closed =
         game.boss.visible &&
         (right ? game.boss.sealsRightLane : game.boss.sealsLeftLane) &&
@@ -1176,35 +1179,118 @@ class EncounterLaneGate extends BodyComponent<MonPinballGame> {
         game._canPlay &&
         (right ? game.boss.warnsRightLane : game.boss.warnsLeftLane);
     if (!_closed && !warning) return;
+    final theme = WorldVisualTheme.of(game.currentWorld);
     if (warning) {
-      final color = PinballStyle.yellow.withValues(
-        alpha: 0.3 + game.boss.attackWarningProgress * 0.6,
+      final progress = game.boss.attackWarningProgress;
+      final hazard = const Color(0xFFFFD866);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTRB(-3.0, -0.3, 3.0, 0.3),
+          const Radius.circular(0.18),
+        ),
+        Paint()..color = hazard.withValues(alpha: 0.12 + progress * 0.2),
       );
-      for (var x = -3.0; x < 3; x += 0.65) {
-        canvas.drawLine(
-          Offset(x, 0),
-          Offset(x + 0.35, 0),
-          Paint()
-            ..color = color
-            ..strokeWidth = 0.16,
-        );
+      final dash = Paint()
+        ..color = hazard.withValues(alpha: 0.45 + progress * 0.5)
+        ..strokeWidth = 0.16 + progress * 0.06
+        ..strokeCap = StrokeCap.round;
+      for (var x = -2.75; x < 2.75; x += 0.65) {
+        canvas.drawLine(Offset(x, 0), Offset(math.min(x + 0.36, 2.75), 0), dash);
+      }
+      for (final x in const [-3.0, 3.0]) {
+        _drawAnchorNode(canvas, Offset(x, 0), hazard, progress, theme);
       }
       return;
     }
+
+    // Dark hazard backing + thick multi-layer plasma energy beam.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTRB(-3.15, -0.44, 3.15, 0.44),
+        const Radius.circular(0.32),
+      ),
+      Paint()..color = const Color(0xCC06030E),
+    );
     canvas.drawLine(
       const Offset(-3, 0),
       const Offset(3, 0),
       Paint()
-        ..color = PinballStyle.red
-        ..strokeWidth = 0.24
+        ..color = PinballStyle.coral.withValues(alpha: 0.34)
+        ..strokeWidth = 0.78
         ..strokeCap = StrokeCap.round,
     );
     canvas.drawLine(
       const Offset(-3, 0),
       const Offset(3, 0),
       Paint()
+        ..color = PinballStyle.coral.withValues(alpha: 0.85)
+        ..strokeWidth = 0.42
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      const Offset(-3, 0),
+      const Offset(3, 0),
+      Paint()
+        ..color = const Color(0xFFFFD2C4)
+        ..strokeWidth = 0.2
+        ..strokeCap = StrokeCap.round,
+    );
+    final arc = Path();
+    const steps = 16;
+    for (var i = 0; i <= steps; i++) {
+      final x = -2.65 + (5.3 * i / steps);
+      final y = math.sin(x * 3.1 + _time * 18) * 0.15;
+      if (i == 0) {
+        arc.moveTo(x, y);
+      } else {
+        arc.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(
+      arc,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.88)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.07
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawLine(
+      const Offset(-3, 0),
+      const Offset(3, 0),
+      Paint()
         ..color = Colors.white
-        ..strokeWidth = 0.055,
+        ..strokeWidth = 0.085
+        ..strokeCap = StrokeCap.round,
+    );
+    final pulse = 0.5 + 0.5 * math.sin(_time * 14);
+    for (final x in const [-3.0, 3.0]) {
+      _drawAnchorNode(canvas, Offset(x, 0), PinballStyle.coral, pulse, theme);
+    }
+  }
+
+  void _drawAnchorNode(
+    Canvas canvas,
+    Offset at,
+    Color coreColor,
+    double pulse,
+    WorldVisualTheme theme,
+  ) {
+    canvas.drawCircle(at, 0.58, Paint()..color = PinballStyle.silhouetteHalo);
+    canvas.drawCircle(
+      at,
+      0.44,
+      theme.createMetalPaint(Rect.fromCircle(center: at, radius: 0.44)),
+    );
+    canvas.drawCircle(at, 0.3, Paint()..color = const Color(0xFF140916));
+    canvas.drawCircle(
+      at,
+      0.21 + pulse * 0.05,
+      Paint()..color = coreColor,
+    );
+    canvas.drawCircle(
+      at,
+      0.1,
+      Paint()..color = Colors.white.withValues(alpha: 0.92),
     );
   }
 }

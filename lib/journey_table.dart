@@ -435,13 +435,25 @@ class JourneyObjectives extends Component
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.26,
     );
-    final bracket = Paint()
-      ..color = color.withValues(alpha: 0.65 + breath * 0.33)
+    final backing = Paint()
+      ..color = const Color(0xB8030714)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.115
+      ..strokeWidth = 0.24
+      ..strokeCap = StrokeCap.round;
+    final bracket = Paint()
+      ..color = color.withValues(alpha: 0.72 + breath * 0.28)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.12
       ..strokeCap = StrokeCap.round;
     for (var i = 0; i < 4; i++) {
       final start = i * math.pi / 2 + 0.32;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        start,
+        math.pi / 2 - 0.64,
+        false,
+        backing,
+      );
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: radius),
         start,
@@ -457,7 +469,7 @@ class JourneyObjectives extends Component
         canvas,
         glint,
         0.16 + breath * 0.07,
-        Colors.white.withValues(alpha: 0.65 + breath * 0.35),
+        Colors.white.withValues(alpha: 0.72 + breath * 0.28),
       );
     }
   }

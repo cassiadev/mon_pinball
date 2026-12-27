@@ -580,6 +580,8 @@ void drawWorldSlingshot(
   canvas.drawPath(innerFace, line);
 
   if (neon) {
+    canvas.save();
+    canvas.clipPath(innerFace);
     for (var i = 0; i < inset.length; i++) {
       final from = inset[i];
       final end = center + (inset[(i + 1) % inset.length] - center) * 0.45;
@@ -591,6 +593,7 @@ void drawWorldSlingshot(
         line..strokeWidth = 0.055,
       );
     }
+    canvas.restore();
     canvas.drawCircle(center, 0.25, Paint()..color = nodeColor);
     canvas.drawCircle(
       center,
