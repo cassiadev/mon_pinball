@@ -75,7 +75,7 @@ class NeonElectrode extends BodyComponent<MonPinballGame> {
           bounds.inflate(0.16),
           const Radius.circular(0.18),
         ),
-        Paint()..color = PinballStyle.silhouetteHalo,
+        PinballStyle.silhouettePaint,
       );
       canvas.rotate(math.pi / 2);
     }
@@ -98,18 +98,20 @@ class NeonElectrode extends BodyComponent<MonPinballGame> {
       canvas.drawLine(
         const Offset(-halfLength + 0.2, 0),
         const Offset(halfLength - 0.2, 0),
-        Paint()
-          ..color = const Color(0xFFFF5CD1)
-          ..strokeWidth = 0.11
-          ..strokeCap = StrokeCap.round,
+        PinballStyle.createStrokePaint(
+          const Color(0xFFFF5CD1),
+          0.11,
+          cap: StrokeCap.round,
+        ),
       );
       canvas.drawLine(
         const Offset(-halfLength + 0.25, 0),
         const Offset(halfLength - 0.25, 0),
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.92)
-          ..strokeWidth = 0.048
-          ..strokeCap = StrokeCap.round,
+        PinballStyle.createStrokePaint(
+          Colors.white.withValues(alpha: 0.92),
+          0.048,
+          cap: StrokeCap.round,
+        ),
       );
       for (final end in [-1.0, 1.0]) {
         final tip = Rect.fromLTRB(
@@ -122,34 +124,30 @@ class NeonElectrode extends BodyComponent<MonPinballGame> {
         canvas.drawLine(
           Offset(end * 2.55, -halfThickness),
           Offset(end * 2.55, halfThickness),
-          Paint()
-            ..color = const Color(0xFFFFB84D)
-            ..strokeWidth = 0.085,
+          PinballStyle.createStrokePaint(const Color(0xFFFFB84D), 0.085),
         );
         canvas.drawLine(
           Offset(end * 2.7, 0),
           Offset(end * (halfLength - 0.06), 0),
-          Paint()
-            ..color = const Color(0xFFFF6EDB)
-            ..strokeWidth = 0.14
-            ..strokeCap = StrokeCap.round,
+          PinballStyle.createStrokePaint(
+            const Color(0xFFFF6EDB),
+            0.14,
+            cap: StrokeCap.round,
+          ),
         );
         canvas.drawLine(
           Offset(end * 2.75, 0),
           Offset(end * (halfLength - 0.06), 0),
-          Paint()
-            ..color = Colors.white
-            ..strokeWidth = 0.06
-            ..strokeCap = StrokeCap.round,
+          PinballStyle.createStrokePaint(
+            Colors.white,
+            0.06,
+            cap: StrokeCap.round,
+          ),
         );
       }
       canvas.rotate(math.pi / 2);
     }
-    canvas.drawCircle(
-      Offset.zero,
-      0.72,
-      Paint()..color = PinballStyle.silhouetteHalo,
-    );
+    canvas.drawCircle(Offset.zero, 0.72, PinballStyle.silhouettePaint);
     canvas.drawCircle(
       const Offset(0, 0.12),
       0.56,
@@ -253,7 +251,7 @@ class AbyssSluice extends BodyComponent<MonPinballGame> {
         bounds.inflate(0.18),
         const Radius.circular(0.18),
       ),
-      Paint()..color = PinballStyle.silhouetteHalo,
+      PinballStyle.silhouettePaint,
     );
     canvas.drawRect(
       bounds.shift(const Offset(0, 0.14)),
@@ -280,24 +278,23 @@ class AbyssSluice extends BodyComponent<MonPinballGame> {
     // Bright bronze-ivory outer rim elevates the moving sluice off the channel.
     canvas.drawRect(
       bounds,
-      Paint()
-        ..color = const Color(0xFFFFF2CE)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.088,
+      PinballStyle.createStrokePaint(const Color(0xFFFFF2CE), 0.088),
     );
     // Luminous coral glow + ivory-gold rune spine down the center.
     canvas.drawLine(
       const Offset(0, -1.9),
       const Offset(0, 1.9),
-      Paint()
-        ..color = const Color(0xFFFF7A66).withValues(alpha: 0.72)
-        ..strokeWidth = 0.17
-        ..strokeCap = StrokeCap.round,
+      PinballStyle.createStrokePaint(
+        const Color(0xFFFF7A66).withValues(alpha: 0.72),
+        0.17,
+        cap: StrokeCap.round,
+      ),
     );
-    final rune = Paint()
-      ..color = const Color(0xFFFFF6D6)
-      ..strokeWidth = 0.072
-      ..strokeCap = StrokeCap.round;
+    final rune = PinballStyle.createStrokePaint(
+      const Color(0xFFFFF6D6),
+      0.072,
+      cap: StrokeCap.round,
+    );
     for (var y = -1.6; y <= 1.61; y += 0.8) {
       canvas.drawLine(Offset(-0.14, y), Offset(0.14, y + 0.16), rune);
       canvas.drawLine(Offset(0, y - 0.16), Offset(0, y + 0.32), rune);
@@ -453,11 +450,7 @@ void drawWorldBumper(
   );
 
   // Dark silhouette halo separates the bumper from background geometric lines.
-  canvas.drawCircle(
-    Offset.zero,
-    radius + 0.24,
-    Paint()..color = PinballStyle.silhouetteHalo,
-  );
+  canvas.drawCircle(Offset.zero, radius + 0.24, PinballStyle.silhouettePaint);
   // Contact shadow and beveled metallic housing inside exact collision radius.
   canvas.drawCircle(
     const Offset(0, 0.14),
@@ -561,11 +554,10 @@ void drawWorldBumper(
     canvas.drawCircle(
       Offset.zero,
       radius + 0.28,
-      Paint()
-        ..color = Color.lerp(accent, Colors.white, 0.5)!
-            .withValues(alpha: flash * 0.9)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.115,
+      PinballStyle.createStrokePaint(
+        Color.lerp(accent, Colors.white, 0.5)!.withValues(alpha: flash * 0.9),
+        0.115,
+      ),
     );
   }
 }
@@ -596,11 +588,11 @@ void drawWorldSlingshot(
   // Dark silhouette halo separates the slingshot cleanly from floor rails.
   canvas.drawPath(
     outline,
-    Paint()
-      ..color = PinballStyle.silhouetteHalo
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.44
-      ..strokeJoin = StrokeJoin.round,
+    PinballStyle.createStrokePaint(
+      PinballStyle.silhouetteHalo,
+      0.44,
+      join: StrokeJoin.round,
+    ),
   );
   canvas.drawPath(
     outline.shift(const Offset(0, 0.14)),
@@ -664,11 +656,11 @@ void drawWorldSlingshot(
     );
     canvas.drawPath(
       outline,
-      Paint()
-        ..color = Colors.white.withValues(alpha: flash * 0.85)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.14
-        ..strokeJoin = StrokeJoin.round,
+      PinballStyle.createStrokePaint(
+        Colors.white.withValues(alpha: flash * 0.85),
+        0.14,
+        join: StrokeJoin.round,
+      ),
     );
   }
 
@@ -698,7 +690,7 @@ void drawWorldTarget(
       bounds.inflate(0.18),
       const Radius.circular(0.22),
     ),
-    Paint()..color = PinballStyle.silhouetteHalo,
+    PinballStyle.silhouettePaint,
   );
   canvas.drawRRect(
     RRect.fromRectAndRadius(
@@ -748,12 +740,12 @@ void drawWorldTarget(
         ..strokeCap = StrokeCap.round,
     );
   } else {
-    final rune = Paint()
-      ..color = Color.lerp(accent, Colors.white, flash)!
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.085
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+    final rune = PinballStyle.createStrokePaint(
+      Color.lerp(accent, Colors.white, flash)!,
+      0.085,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    );
     for (final x in [-0.65, 0.0, 0.65]) {
       canvas.drawPath(
         Path()
@@ -777,10 +769,10 @@ void drawWorldTarget(
         bounds.inflate(0.14),
         const Radius.circular(0.2),
       ),
-      Paint()
-        ..color = Colors.white.withValues(alpha: flash * 0.85)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.1,
+      PinballStyle.createStrokePaint(
+        Colors.white.withValues(alpha: flash * 0.85),
+        0.1,
+      ),
     );
   }
 

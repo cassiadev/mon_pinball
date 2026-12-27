@@ -1231,30 +1231,13 @@ class EncounterLaneGate extends BodyComponent<MonPinballGame> {
       ),
       Paint()..color = const Color(0xCC06030E),
     );
-    canvas.drawLine(
-      Offset(leftEnd, 0),
-      Offset(rightEnd, 0),
-      Paint()
-        ..color = PinballStyle.coral.withValues(alpha: 0.34)
-        ..strokeWidth = 0.78
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawLine(
-      Offset(leftEnd, 0),
-      Offset(rightEnd, 0),
-      Paint()
-        ..color = PinballStyle.coral.withValues(alpha: 0.85)
-        ..strokeWidth = 0.42
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawLine(
-      Offset(leftEnd, 0),
-      Offset(rightEnd, 0),
-      Paint()
-        ..color = const Color(0xFFFFD2C4)
-        ..strokeWidth = 0.2
-        ..strokeCap = StrokeCap.round,
-    );
+    final beamStart = Offset(leftEnd, 0);
+    final beamEnd = Offset(rightEnd, 0);
+    PinballStyle.drawLayeredLine(canvas, beamStart, beamEnd, [
+      (PinballStyle.coral.withValues(alpha: 0.34), 0.78),
+      (PinballStyle.coral.withValues(alpha: 0.85), 0.42),
+      (const Color(0xFFFFD2C4), 0.2),
+    ]);
     final arc = Path();
     const steps = 16;
     final arcStart = leftEnd + 0.35;
@@ -1270,19 +1253,16 @@ class EncounterLaneGate extends BodyComponent<MonPinballGame> {
     }
     canvas.drawPath(
       arc,
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.88)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.07
-        ..strokeJoin = StrokeJoin.round,
+      PinballStyle.createStrokePaint(
+        Colors.white.withValues(alpha: 0.88),
+        0.07,
+        join: StrokeJoin.round,
+      ),
     );
     canvas.drawLine(
-      Offset(leftEnd, 0),
-      Offset(rightEnd, 0),
-      Paint()
-        ..color = Colors.white
-        ..strokeWidth = 0.085
-        ..strokeCap = StrokeCap.round,
+      beamStart,
+      beamEnd,
+      PinballStyle.createStrokePaint(Colors.white, 0.085, cap: StrokeCap.round),
     );
     final pulse = 0.5 + 0.5 * math.sin(_time * 14);
     for (final x in [leftEnd, rightEnd]) {
@@ -1297,7 +1277,7 @@ class EncounterLaneGate extends BodyComponent<MonPinballGame> {
     double pulse,
     WorldVisualTheme theme,
   ) {
-    canvas.drawCircle(at, 0.58, Paint()..color = PinballStyle.silhouetteHalo);
+    canvas.drawCircle(at, 0.58, PinballStyle.silhouettePaint);
     canvas.drawCircle(
       at,
       0.44,
@@ -1535,20 +1515,21 @@ class TableWall extends BodyComponent<MonPinballGame> {
     return path;
   }();
 
-  static Paint _createStrokePaint(Color color, double width) => Paint()
-    ..color = color
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = width
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round;
-
   // Widening translucent strokes stand in for a blurred glow, which would
   // cost a board-sized offscreen pass every frame.
   static List<Paint> _buildTubeLayers(Color outer, Color core) => [
-    _createStrokePaint(outer.withValues(alpha: 0.1), 0.62),
-    _createStrokePaint(outer.withValues(alpha: 0.22), 0.36),
-    _createStrokePaint(outer, 0.13),
-    _createStrokePaint(core, 0.04),
+    for (final (color, width) in [
+      (outer.withValues(alpha: 0.1), 0.62),
+      (outer.withValues(alpha: 0.22), 0.36),
+      (outer, 0.13),
+      (core, 0.04),
+    ])
+      PinballStyle.createStrokePaint(
+        color,
+        width,
+        cap: StrokeCap.round,
+        join: StrokeJoin.round,
+      ),
   ];
 
   static final _layers = _buildTubeLayers(
@@ -1563,7 +1544,12 @@ class TableWall extends BodyComponent<MonPinballGame> {
     WorldVisualTheme.abyss.railColor,
     WorldVisualTheme.abyss.railCore,
   );
-  static final _shadow = _createStrokePaint(const Color(0xCC020612), 0.42);
+  static final _shadow = PinballStyle.createStrokePaint(
+    const Color(0xCC020612),
+    0.42,
+    cap: StrokeCap.round,
+    join: StrokeJoin.round,
+  );
 
   @override
   void render(Canvas canvas) {
@@ -1659,11 +1645,11 @@ class Slingshot extends BodyComponent<MonPinballGame> with ContactCallbacks {
     if (game.configuration != null) {
       canvas.drawPath(
         path,
-        Paint()
-          ..color = PinballStyle.silhouetteHalo
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.42
-          ..strokeJoin = StrokeJoin.round,
+        PinballStyle.createStrokePaint(
+          PinballStyle.silhouetteHalo,
+          0.42,
+          join: StrokeJoin.round,
+        ),
       );
     }
     canvas.drawPath(
@@ -1690,11 +1676,11 @@ class Slingshot extends BodyComponent<MonPinballGame> with ContactCallbacks {
       );
       canvas.drawPath(
         path,
-        Paint()
-          ..color = Colors.white.withValues(alpha: _flash * 0.8)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.12
-          ..strokeJoin = StrokeJoin.round,
+        PinballStyle.createStrokePaint(
+          Colors.white.withValues(alpha: _flash * 0.8),
+          0.12,
+          join: StrokeJoin.round,
+        ),
       );
     }
     canvas.drawPath(
@@ -2084,7 +2070,7 @@ class DropTarget extends BodyComponent<MonPinballGame> with ContactCallbacks {
           bounds.inflate(0.18),
           const Radius.circular(0.22),
         ),
-        Paint()..color = PinballStyle.silhouetteHalo,
+        PinballStyle.silhouettePaint,
       );
     }
     canvas.drawRRect(
@@ -2135,10 +2121,10 @@ class DropTarget extends BodyComponent<MonPinballGame> with ContactCallbacks {
           bounds.inflate(0.14),
           const Radius.circular(0.2),
         ),
-        Paint()
-          ..color = Colors.white.withValues(alpha: _flash * 0.85)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.1,
+        PinballStyle.createStrokePaint(
+          Colors.white.withValues(alpha: _flash * 0.85),
+          0.1,
+        ),
       );
     }
     for (final end in const [-1.0, 1.0]) {

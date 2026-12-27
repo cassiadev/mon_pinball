@@ -435,37 +435,26 @@ class JourneyObjectives extends Component
     canvas.drawCircle(
       center,
       radius,
-      Paint()
-        ..color = color.withValues(alpha: 0.18 + breath * 0.22)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.26,
+      PinballStyle.createStrokePaint(
+        color.withValues(alpha: 0.18 + breath * 0.22),
+        0.26,
+      ),
     );
-    final backing = Paint()
-      ..color = const Color(0xB8030714)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.24
-      ..strokeCap = StrokeCap.round;
-    final bracket = Paint()
-      ..color = color.withValues(alpha: 0.72 + breath * 0.28)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.12
-      ..strokeCap = StrokeCap.round;
+    final backing = PinballStyle.createStrokePaint(
+      const Color(0xB8030714),
+      0.24,
+      cap: StrokeCap.round,
+    );
+    final bracket = PinballStyle.createStrokePaint(
+      color.withValues(alpha: 0.72 + breath * 0.28),
+      0.12,
+      cap: StrokeCap.round,
+    );
     for (var i = 0; i < 4; i++) {
       final start = i * math.pi / 2 + 0.32;
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
-        start,
-        math.pi / 2 - 0.64,
-        false,
-        backing,
-      );
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
-        start,
-        math.pi / 2 - 0.64,
-        false,
-        bracket,
-      );
+      final arcRect = Rect.fromCircle(center: center, radius: radius);
+      canvas.drawArc(arcRect, start, math.pi / 2 - 0.64, false, backing);
+      canvas.drawArc(arcRect, start, math.pi / 2 - 0.64, false, bracket);
       final glintAngle = math.pi / 4 + i * math.pi / 2;
       final glint =
           center +
@@ -494,17 +483,17 @@ class JourneyObjectives extends Component
     final rect = Rect.fromLTRB(-hw, -hh, hw, hh);
     canvas.drawRRect(
       RRect.fromRectAndRadius(rect, const Radius.circular(0.28)),
-      Paint()
-        ..color = color.withValues(alpha: 0.18 + breath * 0.24)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.22,
+      PinballStyle.createStrokePaint(
+        color.withValues(alpha: 0.18 + breath * 0.24),
+        0.22,
+      ),
     );
-    final bracket = Paint()
-      ..color = color.withValues(alpha: 0.68 + breath * 0.3)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.11
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+    final bracket = PinballStyle.createStrokePaint(
+      color.withValues(alpha: 0.68 + breath * 0.3),
+      0.11,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    );
     const armX = 0.56;
     const armY = 0.36;
     for (final sx in const [-1.0, 1.0]) {

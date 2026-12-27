@@ -34,6 +34,41 @@ abstract final class PinballStyle {
   /// High-opacity dark silhouette halo used to separate obstacles from floor art.
   static const silhouetteHalo = Color(0xE6030714);
 
+  /// Shared read-only fill paint for [silhouetteHalo].
+  static final Paint silhouettePaint = Paint()..color = silhouetteHalo;
+
+  /// Creates a stroke [Paint] for no-blur outline and layered glow rendering.
+  static Paint createStrokePaint(
+    Color color,
+    double width, {
+    StrokeCap cap = StrokeCap.butt,
+    StrokeJoin join = StrokeJoin.miter,
+  }) => Paint()
+    ..color = color
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width
+    ..strokeCap = cap
+    ..strokeJoin = join;
+
+  /// Draws a round-capped line through stacked `(color, width)` layers for
+  /// crisp no-blur energy beams and plasma cores.
+  static void drawLayeredLine(
+    Canvas canvas,
+    Offset from,
+    Offset to,
+    List<(Color, double)> layers,
+  ) {
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    for (final (color, width) in layers) {
+      paint
+        ..color = color
+        ..strokeWidth = width;
+      canvas.drawLine(from, to, paint);
+    }
+  }
+
   /// Duration in seconds of the visual hit-punch scale pop (`1.0 -> 1.12 -> 1.0`).
   static const double hitPunchDuration = 0.12;
 

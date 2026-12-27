@@ -430,11 +430,7 @@ void drawMoonBumper(
   canvas.scale(radius / 2.6);
   const center = Offset.zero;
   if (darkSilhouette) {
-    canvas.drawCircle(
-      center,
-      2.88,
-      Paint()..color = PinballStyle.silhouetteHalo,
-    );
+    canvas.drawCircle(center, 2.88, PinballStyle.silhouettePaint);
   }
   canvas.drawCircle(center, 2.6, Paint()..color = const Color(0xE60B2633));
   canvas.drawCircle(
@@ -496,10 +492,10 @@ void drawMoonBumper(
     canvas.drawCircle(
       center,
       2.95,
-      Paint()
-        ..color = PinballStyle.text.withValues(alpha: flash * 0.85)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.14,
+      PinballStyle.createStrokePaint(
+        PinballStyle.text.withValues(alpha: flash * 0.85),
+        0.14,
+      ),
     );
   }
   canvas.restore();
@@ -515,11 +511,7 @@ void drawGoldPost(
 }) {
   final bounds = Rect.fromCircle(center: Offset.zero, radius: radius);
   if (darkSilhouette) {
-    canvas.drawCircle(
-      Offset.zero,
-      radius + 0.22,
-      Paint()..color = PinballStyle.silhouetteHalo,
-    );
+    canvas.drawCircle(Offset.zero, radius + 0.22, PinballStyle.silhouettePaint);
   }
   canvas.drawCircle(
     const Offset(0, 0.14),
@@ -546,11 +538,10 @@ void drawGoldPost(
     canvas.drawCircle(
       Offset.zero,
       radius + 0.22,
-      Paint()
-        ..color = Color.lerp(color, Colors.white, 0.5)!
-            .withValues(alpha: flash * 0.88)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.1,
+      PinballStyle.createStrokePaint(
+        Color.lerp(color, Colors.white, 0.5)!.withValues(alpha: flash * 0.88),
+        0.1,
+      ),
     );
   }
 }
@@ -575,11 +566,7 @@ void drawJewelBumper(
   }
   outline.close();
   if (darkSilhouette) {
-    canvas.drawCircle(
-      Offset.zero,
-      radius + 0.24,
-      Paint()..color = PinballStyle.silhouetteHalo,
-    );
+    canvas.drawCircle(Offset.zero, radius + 0.24, PinballStyle.silhouettePaint);
   }
   canvas.drawPath(
     outline.shift(const Offset(0, 0.14)),
@@ -637,11 +624,10 @@ void drawJewelBumper(
     canvas.drawCircle(
       Offset.zero,
       radius + 0.26,
-      Paint()
-        ..color = Color.lerp(color, Colors.white, 0.5)!
-            .withValues(alpha: flash * 0.88)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.1,
+      PinballStyle.createStrokePaint(
+        Color.lerp(color, Colors.white, 0.5)!.withValues(alpha: flash * 0.88),
+        0.1,
+      ),
     );
   }
 }

@@ -85,7 +85,7 @@ class GardenPetalFlap extends BodyComponent<MonPinballGame> {
         bounds.inflate(0.16),
         const Radius.circular(0.4),
       ),
-      Paint()..color = PinballStyle.silhouetteHalo,
+      PinballStyle.silhouettePaint,
     );
     canvas.drawRRect(
       capsule.shift(const Offset(0, 0.14)),
@@ -98,17 +98,15 @@ class GardenPetalFlap extends BodyComponent<MonPinballGame> {
     canvas.drawLine(
       const Offset(-1.35, -0.14),
       const Offset(1.35, -0.14),
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.6)
-        ..strokeWidth = 0.065
-        ..strokeCap = StrokeCap.round,
+      PinballStyle.createStrokePaint(
+        Colors.white.withValues(alpha: 0.6),
+        0.065,
+        cap: StrokeCap.round,
+      ),
     );
     canvas.drawRRect(
       capsule,
-      Paint()
-        ..color = const Color(0xFFFFF1C2)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.09,
+      PinballStyle.createStrokePaint(const Color(0xFFFFF1C2), 0.09),
     );
     final vein = Paint()
       ..color = const Color(0xFF144740)
@@ -208,11 +206,7 @@ class GardenLotusScoop extends Component with HasGameReference<MonPinballGame> {
     if (!isActive) return;
     canvas.save();
     canvas.translate(center.x, center.y);
-    canvas.drawCircle(
-      Offset.zero,
-      1.76,
-      Paint()..color = PinballStyle.silhouetteHalo,
-    );
+    canvas.drawCircle(Offset.zero, 1.76, PinballStyle.silhouettePaint);
     canvas.drawCircle(
       const Offset(0, 0.14),
       1.62,
@@ -239,10 +233,7 @@ class GardenLotusScoop extends Component with HasGameReference<MonPinballGame> {
       );
       canvas.drawOval(
         oval,
-        Paint()
-          ..color = const Color(0x88FFE9B2)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.055,
+        PinballStyle.createStrokePaint(const Color(0x88FFE9B2), 0.055),
       );
       canvas.restore();
     }
@@ -268,11 +259,11 @@ class GardenLotusScoop extends Component with HasGameReference<MonPinballGame> {
       -math.pi / 2,
       math.pi * 2 * (isHolding ? _holdRemaining / 0.3 : 0.18),
       false,
-      Paint()
-        ..color = const Color(0xFFFFEEBD)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.12
-        ..strokeCap = StrokeCap.round,
+      PinballStyle.createStrokePaint(
+        const Color(0xFFFFEEBD),
+        0.12,
+        cap: StrokeCap.round,
+      ),
     );
     if (isHolding) {
       _drawEjectionPreview(canvas);
@@ -283,10 +274,7 @@ class GardenLotusScoop extends Component with HasGameReference<MonPinballGame> {
       0.2,
       math.pi * 0.7,
       false,
-      Paint()
-        ..color = const Color(0x667CE0CE)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.055,
+      PinballStyle.createStrokePaint(const Color(0x667CE0CE), 0.055),
     );
     canvas.restore();
   }
@@ -308,30 +296,28 @@ class GardenLotusScoop extends Component with HasGameReference<MonPinballGame> {
       ..moveTo(tipX - 1.02, -0.34)
       ..lineTo(tipX - 0.52, 0)
       ..lineTo(tipX - 1.02, 0.34);
-    final backing = Paint()
-      ..color = PinballStyle.silhouetteHalo
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.34
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(shaft, backing);
-    canvas.drawPath(frontHead, backing);
-    final glow = Paint()
-      ..color = const Color(0xFFFFB8E6).withValues(alpha: 0.45 + charge * 0.35)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.22
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(shaft, glow);
-    canvas.drawPath(frontHead, glow);
-    final core = Paint()
-      ..color = Color.lerp(const Color(0xFFFFE599), Colors.white, charge * 0.6)!
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.115
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(shaft, core);
-    canvas.drawPath(frontHead, core);
+    final backing = PinballStyle.createStrokePaint(
+      PinballStyle.silhouetteHalo,
+      0.34,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    );
+    final glow = PinballStyle.createStrokePaint(
+      const Color(0xFFFFB8E6).withValues(alpha: 0.45 + charge * 0.35),
+      0.22,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    );
+    final core = PinballStyle.createStrokePaint(
+      Color.lerp(const Color(0xFFFFE599), Colors.white, charge * 0.6)!,
+      0.115,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    );
+    for (final paint in [backing, glow, core]) {
+      canvas.drawPath(shaft, paint);
+      canvas.drawPath(frontHead, paint);
+    }
     canvas.drawPath(
       trailingHead,
       core..color = const Color(0xFFFFD1EB).withValues(alpha: 0.65 + charge * 0.3),
@@ -412,7 +398,7 @@ class NeonBoostRail extends Component with HasGameReference<MonPinballGame> {
         _region.inflate(0.18),
         const Radius.circular(0.46),
       ),
-      Paint()..color = PinballStyle.silhouetteHalo,
+      PinballStyle.silhouettePaint,
     );
     // Entry guide funnel arc signalling where to enter the boost lane.
     final entryPulse = 0.5 + 0.5 * math.sin(_elapsed * 4.2);
@@ -421,28 +407,20 @@ class NeonBoostRail extends Component with HasGameReference<MonPinballGame> {
       width: 1.05,
       height: _region.height + 0.45,
     );
-    canvas.drawArc(
-      entryArcRect,
-      math.pi * 0.64,
-      math.pi * 0.72,
-      false,
-      Paint()
-        ..color = lime.withValues(alpha: 0.25 + entryPulse * 0.25)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.24
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawArc(
-      entryArcRect,
-      math.pi * 0.64,
-      math.pi * 0.72,
-      false,
-      Paint()
-        ..color = Color.lerp(lime, Colors.white, 0.35 + entryPulse * 0.45)!
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.095
-        ..strokeCap = StrokeCap.round,
-    );
+    for (final paint in [
+      PinballStyle.createStrokePaint(
+        lime.withValues(alpha: 0.25 + entryPulse * 0.25),
+        0.24,
+        cap: StrokeCap.round,
+      ),
+      PinballStyle.createStrokePaint(
+        Color.lerp(lime, Colors.white, 0.35 + entryPulse * 0.45)!,
+        0.095,
+        cap: StrokeCap.round,
+      ),
+    ]) {
+      canvas.drawArc(entryArcRect, math.pi * 0.64, math.pi * 0.72, false, paint);
+    }
     canvas.drawRRect(
       frame,
       Paint()
@@ -459,13 +437,15 @@ class NeonBoostRail extends Component with HasGameReference<MonPinballGame> {
           ],
         ).createShader(_region),
     );
-    final edge = Paint()
-      ..color = Color.lerp(lime, Colors.white, _flash)!
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.095
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas.drawRRect(frame, edge);
+    canvas.drawRRect(
+      frame,
+      PinballStyle.createStrokePaint(
+        Color.lerp(lime, Colors.white, _flash)!,
+        0.095,
+        cap: StrokeCap.round,
+        join: StrokeJoin.round,
+      ),
+    );
     for (final x in [_region.left + 0.16, _region.right - 0.16]) {
       canvas.drawLine(
         Offset(x, _region.top + 0.05),
@@ -491,25 +471,25 @@ class NeonBoostRail extends Component with HasGameReference<MonPinballGame> {
         ..lineTo(x - 0.34, 0.44);
       canvas.drawPath(
         chevron,
-        Paint()
-          ..color = lime.withValues(alpha: 0.14 + lit * 0.36)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.28
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
+        PinballStyle.createStrokePaint(
+          lime.withValues(alpha: 0.14 + lit * 0.36),
+          0.28,
+          cap: StrokeCap.round,
+          join: StrokeJoin.round,
+        ),
       );
       canvas.drawPath(
         chevron,
-        Paint()
-          ..color = Color.lerp(
+        PinballStyle.createStrokePaint(
+          Color.lerp(
             Color.lerp(lime, goldLime, 0.45)!,
             Colors.white,
             (lit - 0.25).clamp(0.0, 1.0) * 0.8,
-          )!
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.13
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
+          )!,
+          0.13,
+          cap: StrokeCap.round,
+          join: StrokeJoin.round,
+        ),
       );
     }
     canvas.restore();
@@ -677,8 +657,8 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
     );
     canvas.drawRRect(
       frame,
-      Paint()
-        ..color = warning
+      PinballStyle.createStrokePaint(
+        warning
             ? Color.lerp(
                 const Color(0xFFFFCC47),
                 Colors.white,
@@ -688,9 +668,9 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
                 WorldVisualTheme.abyss.accent.withValues(alpha: 0.45),
                 Colors.white.withValues(alpha: 0.92),
                 _surge * 0.65,
-              )!
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = (warning ? 0.115 : 0.065) + _surge * 0.045,
+              )!,
+        (warning ? 0.115 : 0.065) + _surge * 0.045,
+      ),
     );
 
     final baseCoreColor = warning
@@ -708,24 +688,24 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
     final ribbonGlowColor = warning
         ? const Color(0xFFFFD859).withValues(alpha: 0.22 + warningBlink * 0.24)
         : const Color(0xFF39D9CC).withValues(alpha: 0.24 + _surge * 0.22);
-    final glowStroke = Paint()
-      ..color = ribbonGlowColor
-      ..strokeWidth = 0.32 + _surge * 0.08
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-    final coreStroke = Paint()
-      ..color = ribbonCoreColor
-      ..strokeWidth = (warning ? 0.105 : 0.088) + _surge * 0.025
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-    final arrowCoreStroke = Paint()
-      ..color = ribbonCoreColor
-      ..strokeWidth = 0.11 + _surge * 0.03
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
+    final glowStroke = PinballStyle.createStrokePaint(
+      ribbonGlowColor,
+      0.32 + _surge * 0.08,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    );
+    final coreStroke = PinballStyle.createStrokePaint(
+      ribbonCoreColor,
+      (warning ? 0.105 : 0.088) + _surge * 0.025,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    );
+    final arrowCoreStroke = PinballStyle.createStrokePaint(
+      ribbonCoreColor,
+      0.11 + _surge * 0.03,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    );
 
     canvas.save();
     canvas.clipRRect(frame.deflate(0.08));
@@ -771,18 +751,20 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
     canvas.drawLine(
       const Offset(10.5, 31.12),
       const Offset(17.5, 31.12),
-      Paint()
-        ..color = const Color(0x8804161D)
-        ..strokeWidth = 0.14
-        ..strokeCap = StrokeCap.round,
+      PinballStyle.createStrokePaint(
+        const Color(0x8804161D),
+        0.14,
+        cap: StrokeCap.round,
+      ),
     );
     canvas.drawLine(
       const Offset(10.5, 31.12),
       Offset(10.5 + 7.0 * remaining, 31.12),
-      Paint()
-        ..color = ribbonCoreColor
-        ..strokeWidth = 0.11
-        ..strokeCap = StrokeCap.round,
+      PinballStyle.createStrokePaint(
+        ribbonCoreColor,
+        0.11,
+        cap: StrokeCap.round,
+      ),
     );
   }
 
@@ -794,18 +776,18 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
   ) {
     final spread = 1 - _surge;
     final shimmer = math.sin(_elapsed * 16) * 0.08 * _surge;
-    final wakePaint = Paint()
-      ..color = Colors.white.withValues(alpha: (_surge * 0.88).clamp(0, 1))
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.11
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final haloPaint = Paint()
-      ..color = color.withValues(alpha: (_surge * 0.5).clamp(0, 1))
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.24
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+    final wakePaint = PinballStyle.createStrokePaint(
+      Colors.white.withValues(alpha: (_surge * 0.88).clamp(0, 1)),
+      0.11,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    );
+    final haloPaint = PinballStyle.createStrokePaint(
+      color.withValues(alpha: (_surge * 0.5).clamp(0, 1)),
+      0.24,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    );
     for (var i = 0; i < 2; i++) {
       final reach = 1.15 + i * 0.58 + spread * 1.1 + shimmer;
       final halfSpan = 0.44 + i * 0.15 + spread * 0.24;
