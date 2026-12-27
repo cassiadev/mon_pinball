@@ -521,9 +521,15 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
   AbyssCurrent() : super(priority: 2);
 
   static const region = Rect.fromLTRB(10, 26.5, 18, 31.5);
-  static const double maxFlowSpeed = 20.0;
-  static const double flowAcceleration = 54.0;
-  static const double entryImpulseSpeed = 5.0;
+  static const double ascendingMaxFlowSpeed = 20.0;
+  static const double descendingMaxFlowSpeed = 28.0;
+  static const double ascendingAcceleration = 54.0;
+  static const double descendingAcceleration = 76.0;
+  static const double ascendingEntryImpulse = 5.0;
+  static const double descendingEntryImpulse = 9.5;
+  static const double plungeDragThreshold = 18.0;
+  static const double entryPlungeDamping = 0.3;
+  static const double plungeDragRate = 4.0;
 
   double _elapsed = 0;
   double _entryCooldown = 0;
@@ -559,35 +565,68 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
       _ballInside = false;
       return;
     }
-    final inside = region.contains(Offset(ball.position.x, ball.position.y));
+    final inside = _crossesRegion(from, ball.position, region);
     if (!inside) {
       _ballInside = false;
       return;
     }
-    // Push horizontal velocity toward the bounded flow without braking a ball
-    // already moving faster in the current's direction or cancelling gravity.
     final velocity = ball.body.linearVelocity;
-    final signedSpeed = velocity.x * _direction;
-    var delta = 0.0;
-    if (!_ballInside && _entryCooldown <= 0) {
+    final entering = !_ballInside && _entryCooldown <= 0;
+    if (entering) {
       _entryCooldown = 0.25;
-      if (signedSpeed < maxFlowSpeed) {
-        delta += math.min(maxFlowSpeed - signedSpeed, entryImpulseSpeed);
-      }
     }
-    final remainingHeadroom = maxFlowSpeed - (signedSpeed + delta);
+
+    // Descending or fast-ricocheting balls spend far less time inside the
+    // channel than gravity-slowed upward shots, so they receive stronger
+    // horizontal carry and high-speed downward plunge drag while upward
+    // boss-aiming shots keep their crisp, controllable bend.
+    final descending = velocity.y > 0;
+    final fastCross = velocity.length > 32;
+    final strongCarry = descending || fastCross;
+    final maxSpeed = strongCarry
+        ? descendingMaxFlowSpeed
+        : ascendingMaxFlowSpeed;
+    final accel = strongCarry ? descendingAcceleration : ascendingAcceleration;
+    final entryImpulse = strongCarry
+        ? descendingEntryImpulse
+        : ascendingEntryImpulse;
+
+    // Push horizontal velocity toward the bounded flow without braking a ball
+    // already moving faster in the current's direction.
+    final signedSpeed = velocity.x * _direction;
+    var deltaX = 0.0;
+    if (entering && signedSpeed < maxSpeed) {
+      deltaX += math.min(maxSpeed - signedSpeed, entryImpulse);
+    }
+    final remainingHeadroom = maxSpeed - (signedSpeed + deltaX);
     if (remainingHeadroom > 0) {
-      delta += math.min(remainingHeadroom, flowAcceleration * dt);
+      deltaX += math.min(remainingHeadroom, accel * dt);
     }
-    if (delta > 0) {
+
+    // Cushion only high-speed downward plunges so descending balls visibly
+    // catch the current, while keeping slow drops and upward shots untouched.
+    var nextVy = velocity.y;
+    if (nextVy > plungeDragThreshold) {
+      var excess = nextVy - plungeDragThreshold;
+      if (entering) {
+        excess *= 1 - entryPlungeDamping;
+      }
+      excess *= math.exp(-plungeDragRate * dt);
+      nextVy = plungeDragThreshold + excess;
+    }
+
+    if (deltaX > 0 || nextVy != velocity.y) {
       ball.body.linearVelocity = Vector2(
-        velocity.x + _direction * delta,
-        velocity.y,
+        velocity.x + _direction * deltaX,
+        nextVy,
       );
     }
     _ballInside = true;
     _surge = 1;
-    _splashPos = Offset(ball.position.x, ball.position.y);
+    _splashPos = Offset(
+      ball.position.x.clamp(region.left + 0.3, region.right - 0.3),
+      ball.position.y.clamp(region.top + 0.3, region.bottom - 0.3),
+    );
   }
 
   @override
