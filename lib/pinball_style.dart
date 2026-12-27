@@ -20,6 +20,47 @@ abstract final class PinballStyle {
   static const neon = Color(0xFF8E9BFF);
   static const pink = Color(0xFFE77BC8);
 
+  /// Brand gold tokens shared by primary CTA actions across all worlds.
+  static const ctaPrimary = Color(0xFFEAC66F);
+  static const ctaForeground = Color(0xFF141122);
+  static const ctaBorder = Color(0x99FFF5D6);
+  static const ctaShadow = Color(0x4DEAC66F);
+  static const ctaGradientColors = [
+    Color(0xFFFFEAB1),
+    Color(0xFFEAC66F),
+    Color(0xFFC59B47),
+  ];
+
+  /// High-opacity dark silhouette halo used to separate obstacles from floor art.
+  static const silhouetteHalo = Color(0xE6030714);
+
+  /// Shared read-only fill paint for [silhouetteHalo].
+  static final Paint silhouettePaint = Paint()..color = silhouetteHalo;
+
+  /// Creates a stroke [Paint] for no-blur outline and layered glow rendering.
+  static Paint createStrokePaint(
+    Color color,
+    double width, {
+    StrokeCap cap = StrokeCap.butt,
+    StrokeJoin join = StrokeJoin.miter,
+  }) => Paint()
+    ..color = color
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width
+    ..strokeCap = cap
+    ..strokeJoin = join;
+
+  /// Duration in seconds of the visual hit-punch scale pop (`1.0 -> 1.12 -> 1.0`).
+  static const double hitPunchDuration = 0.12;
+
+  /// Computes a smooth render scale pop (`1.0 -> 1.12 -> 1.0`) from normalized
+  /// remaining punch time (`1.0` at impact, `0.0` at rest).
+  static double calculateHitPunchScale(double punchRemaining) {
+    if (punchRemaining <= 0) return 1;
+    final progress = 1 - punchRemaining.clamp(0.0, 1.0);
+    return 1 + 0.12 * math.sin(progress * math.pi);
+  }
+
   static const _goldMetalColors = [
     Color(0xFFFFEAB1),
     Color(0xFFD8BA78),
@@ -145,73 +186,73 @@ class WorldVisualTheme {
   static const neon = WorldVisualTheme(
     world: PinballWorld.neon,
     subtitleEn: 'NEON SENTINEL',
-    accent: Color(0xFF66F2EC),
-    highlight: Color(0xFFC590FF),
-    secondary: Color(0xFFE77CE6),
-    railColor: Color(0xFF47EBF0),
-    railCore: Color(0xFFE8FFFF),
-    surface: Color(0xFF0D172E),
-    surfaceDeep: Color(0xFF060B1B),
-    border: Color(0xFF2E5C78),
-    trimColor: Color(0xFF98CFE0),
+    accent: Color(0xFFFF70CE),
+    highlight: Color(0xFFFFC168),
+    secondary: Color(0xFFFFA63D),
+    railColor: Color(0xFFE052E0),
+    railCore: Color(0xFFFFECFF),
+    surface: Color(0xFF161028),
+    surfaceDeep: Color(0xFF0A0716),
+    border: Color(0xFF5D3878),
+    trimColor: Color(0xFFD8C2E8),
     metalColors: [
-      Color(0xFFE8F7FB),
-      Color(0xFF92B2C2),
-      Color(0xFF3A5268),
-      Color(0xFFFFE5AE),
-      Color(0xFF6F8EA3),
-      Color(0xFF25374B),
-      Color(0xFFA7CBD8),
+      Color(0xFFF6ECFF),
+      Color(0xFFB5A0C9),
+      Color(0xFF47375C),
+      Color(0xFFFFD8A6),
+      Color(0xFF836F9C),
+      Color(0xFF281F3B),
+      Color(0xFFC4ADD9),
     ],
-    healthStart: Color(0xFF8C6DFF),
-    healthEnd: Color(0xFF4BF0EC),
-    progressStart: Color(0xFF49DCD8),
-    progressEnd: Color(0xFFC98BFF),
-    scoreOn: Color(0xFF9EFFF6),
-    scoreGlow: Color(0x4045E5E0),
-    scoreOff: Color(0xFF1A293A),
-    comboRing: Color(0xFF66F2EC),
-    comboFill: Color(0xCC0A1F33),
-    comboText: Color(0xFFC8FFFA),
+    healthStart: Color(0xFFFF52B8),
+    healthEnd: Color(0xFFFFB84D),
+    progressStart: Color(0xFFD06BFF),
+    progressEnd: Color(0xFFFF70CE),
+    scoreOn: Color(0xFFFFB8EC),
+    scoreGlow: Color(0x45FF55C8),
+    scoreOff: Color(0xFF2D1B38),
+    comboRing: Color(0xFFFF70CE),
+    comboFill: Color(0xCC260E30),
+    comboText: Color(0xFFFFD8F4),
     backplateAsset: 'journey/neon-backplate.png',
-    backdropDim: Color(0x82050B1C),
-    backdropGradient: [Color(0xFF113548), Color(0xFF060B1B)],
+    backdropDim: Color(0x8C0A0618),
+    backdropGradient: [Color(0xFF2B1442), Color(0xFF0A0716)],
   );
 
   static const abyss = WorldVisualTheme(
     world: PinballWorld.abyss,
     subtitleEn: 'ABYSSAL SANCTUM',
-    accent: Color(0xFF6CE2D9),
-    highlight: Color(0xFFA3B8FF),
-    secondary: Color(0xFFD8B66F),
-    railColor: Color(0xFF4BD4CC),
-    railCore: Color(0xFFE2FFFA),
-    surface: Color(0xFF0A1B2A),
-    surfaceDeep: Color(0xFF040D18),
-    border: Color(0xFF2C606C),
-    trimColor: Color(0xFFC8AC6E),
+    accent: Color(0xFF4BEBD6),
+    highlight: Color(0xFFFF9684),
+    secondary: Color(0xFFFF7A66),
+    railColor: Color(0xFF34D8C6),
+    railCore: Color(0xFFE2FFF8),
+    surface: Color(0xFF071E23),
+    surfaceDeep: Color(0xFF031015),
+    border: Color(0xFF216263),
+    trimColor: Color(0xFFD6B06B),
     metalColors: [
-      Color(0xFFF6E2B3),
-      Color(0xFFC8A766),
-      Color(0xFF6B5838),
-      Color(0xFFEDD6A2),
-      Color(0xFF947B49),
-      Color(0xFF423929),
-      Color(0xFFBD9F67),
+      Color(0xFFF9E4B4),
+      Color(0xFFD4AC64),
+      Color(0xFF725934),
+      Color(0xFFF3D99F),
+      Color(0xFF9C7E48),
+      Color(0xFF453622),
+      Color(0xFFC5A161),
     ],
-    healthStart: Color(0xFF5C9BE8),
-    healthEnd: Color(0xFF63E8DC),
-    progressStart: Color(0xFF4DCCC4),
-    progressEnd: Color(0xFFE5C77E),
-    scoreOn: Color(0xFFFFE4A8),
-    scoreGlow: Color(0x405DDED4),
-    scoreOff: Color(0xFF172B35),
-    comboRing: Color(0xFF6CE2D9),
-    comboFill: Color(0xCC09222D),
-    comboText: Color(0xFFC9FFF9),
+    healthStart: Color(0xFF2EC9B8),
+    healthEnd: Color(0xFFFF8270),
+    progressStart: Color(0xFF2EC9B8),
+    progressEnd: Color(0xFFE8C476),
+    scoreOn: Color(0xFF9BFFF0),
+    scoreGlow: Color(0x453AE6D0),
+    scoreOff: Color(0xFF102A2E),
+    comboRing: Color(0xFF4BEBD6),
+    comboFill: Color(0xCC062428),
+    comboText: Color(0xFFC6FFF7),
     backplateAsset: 'journey/abyss-backplate.png',
-    backdropDim: Color(0x82040E1A),
-    backdropGradient: [Color(0xFF14354A), Color(0xFF040D18)],
+    backdropDim: Color(0x8C031318),
+    backdropGradient: [Color(0xFF0C3B3E), Color(0xFF031015)],
   );
 
   static WorldVisualTheme of(PinballWorld world) => switch (world) {
@@ -490,7 +531,7 @@ class _WorldEmblemPainter extends CustomPainter {
         canvas.drawPath(
           outer,
           Paint()
-            ..color = const Color(0xFF0D253B)
+            ..color = const Color(0xFF220E33)
             ..style = PaintingStyle.fill,
         );
         canvas.drawPath(
@@ -498,12 +539,12 @@ class _WorldEmblemPainter extends CustomPainter {
           Paint()
             ..color = WorldVisualTheme.neon.accent
             ..style = PaintingStyle.stroke
-            ..strokeWidth = size.shortestSide * 0.08,
+            ..strokeWidth = size.shortestSide * 0.085,
         );
         canvas.drawCircle(
           c,
           r * 0.36,
-          Paint()..color = WorldVisualTheme.neon.accent,
+          Paint()..color = WorldVisualTheme.neon.secondary,
         );
         canvas.drawCircle(c, r * 0.18, Paint()..color = Colors.white);
       case PinballWorld.abyss:
@@ -515,7 +556,7 @@ class _WorldEmblemPainter extends CustomPainter {
           ..close();
         canvas.drawPath(
           crest,
-          Paint()..color = const Color(0xFF0B2734),
+          Paint()..color = const Color(0xFF07282A),
         );
         canvas.drawPath(
           crest,
@@ -526,12 +567,12 @@ class _WorldEmblemPainter extends CustomPainter {
         );
         canvas.drawCircle(
           c,
-          r * 0.34,
+          r * 0.35,
           Paint()
             ..shader = const RadialGradient(
               center: Alignment(-0.35, -0.35),
-              colors: [Colors.white, Color(0xFF8FF5EC), Color(0xFF3E8E9E)],
-            ).createShader(Rect.fromCircle(center: c, radius: r * 0.34)),
+              colors: [Colors.white, Color(0xFF8FF8EC), Color(0xFF2B8D84)],
+            ).createShader(Rect.fromCircle(center: c, radius: r * 0.35)),
         );
     }
   }

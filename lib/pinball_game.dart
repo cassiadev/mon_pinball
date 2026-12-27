@@ -163,6 +163,31 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
   };
   bool isMissionHitLit(String id) => _missionHits.contains(id);
 
+  /// Whether [id] should show a breathing target cue for an active shield or
+  /// uncompleted stage objective.
+  bool isActiveObjectiveTarget(String id) {
+    final config = configuration;
+    if (config == null || !_canPlay) return false;
+    if (_bossEnabled &&
+        boss.usesShield &&
+        !boss.defeated &&
+        boss.shieldState != BossShieldState.exposed) {
+      return id == 'jewel-left' ||
+          id == 'jewel-right' ||
+          id.startsWith('target-');
+    }
+    if (config.mode == PinballMode.stage && !_gateArmed) {
+      final goal = config.stage.goal;
+      if (goal == StageGoal.bloom && id.startsWith('jewel-')) {
+        return !isMissionHitLit(id);
+      }
+      if (goal == StageGoal.targets && id.startsWith('target-')) {
+        return !isMissionHitLit(id);
+      }
+    }
+    return false;
+  }
+
   Vector2 findMissionHitPosition(String id) => switch (id) {
     'jewel-left' => switch (currentWorld) {
       PinballWorld.garden => Vector2(9.6, 13.7),
@@ -354,6 +379,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
         art.first,
         shouldRender: () =>
             configuration == null || currentWorld == PinballWorld.garden,
+        enhancedVignette: configuration != null,
       ),
     );
     if (configuration != null) world.add(JourneyTable());
@@ -860,6 +886,12 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
     for (final bumper in world.children.whereType<Bumper>()) {
       bumper.selectWorld();
     }
+    for (final slingshot in world.children.whereType<Slingshot>()) {
+      slingshot.resetFeedback();
+    }
+    for (final target in world.children.whereType<DropTarget>()) {
+      target.resetFeedback();
+    }
     for (final spinner in world.children.whereType<Spinner>()) {
       spinner.body.setActive(configuration == null);
     }
@@ -1069,6 +1101,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
   void _resetBall() {
     _lotusScoop?.resetBallState();
     _boostRail?.resetBallState();
+    _abyssCurrent?.resetBallState();
     if (!_ball.isMounted) {
       return;
     }
@@ -1104,6 +1137,7 @@ class EncounterLaneGate extends BodyComponent<MonPinballGame> {
   final bool right;
   late final Fixture _fixture;
   bool _closed = false;
+  double _time = 0;
 
   Vector2 get _center => Vector2(
     right ? 21.3 : 4.9,
@@ -1125,6 +1159,7 @@ class EncounterLaneGate extends BodyComponent<MonPinballGame> {
 
   void selectWorld() {
     _closed = false;
+    _time = 0;
     _fixture.setSensor(true);
     body.setTransform(_center, 0);
     body.setActive(!right || game.currentWorld != PinballWorld.garden);
@@ -1133,6 +1168,7 @@ class EncounterLaneGate extends BodyComponent<MonPinballGame> {
   @override
   void update(double dt) {
     super.update(dt);
+    _time += dt;
     final closed =
         game.boss.visible &&
         (right ? game.boss.sealsRightLane : game.boss.sealsLeftLane) &&
@@ -1143,6 +1179,12 @@ class EncounterLaneGate extends BodyComponent<MonPinballGame> {
     }
   }
 
+  /// Local x coordinate of the right-side visual anchor; pulled inside the
+  /// plunger lane wall (`x = 24.4`) on the right gate while keeping the
+  /// physical fixture unchanged.
+  @visibleForTesting
+  double get visualRightEnd => right ? 2.48 : 3.0;
+
   @override
   void render(Canvas canvas) {
     final warning =
@@ -1150,35 +1192,113 @@ class EncounterLaneGate extends BodyComponent<MonPinballGame> {
         game._canPlay &&
         (right ? game.boss.warnsRightLane : game.boss.warnsLeftLane);
     if (!_closed && !warning) return;
+    final theme = WorldVisualTheme.of(game.currentWorld);
+    const leftEnd = -3.0;
+    final rightEnd = visualRightEnd;
     if (warning) {
-      final color = PinballStyle.yellow.withValues(
-        alpha: 0.3 + game.boss.attackWarningProgress * 0.6,
+      final progress = game.boss.attackWarningProgress;
+      const hazard = Color(0xFFFFD866);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(leftEnd, -0.3, rightEnd, 0.3),
+          const Radius.circular(0.18),
+        ),
+        Paint()..color = hazard.withValues(alpha: 0.12 + progress * 0.2),
       );
-      for (var x = -3.0; x < 3; x += 0.65) {
+      final dash = Paint()
+        ..color = hazard.withValues(alpha: 0.45 + progress * 0.5)
+        ..strokeWidth = 0.16 + progress * 0.06
+        ..strokeCap = StrokeCap.round;
+      final dashEnd = rightEnd - 0.25;
+      for (var x = leftEnd + 0.25; x < dashEnd; x += 0.65) {
         canvas.drawLine(
           Offset(x, 0),
-          Offset(x + 0.35, 0),
-          Paint()
-            ..color = color
-            ..strokeWidth = 0.16,
+          Offset(math.min(x + 0.36, dashEnd), 0),
+          dash,
         );
+      }
+      for (final x in [leftEnd, rightEnd]) {
+        _drawAnchorNode(canvas, Offset(x, 0), hazard, progress, theme);
       }
       return;
     }
-    canvas.drawLine(
-      const Offset(-3, 0),
-      const Offset(3, 0),
-      Paint()
-        ..color = PinballStyle.red
-        ..strokeWidth = 0.24
-        ..strokeCap = StrokeCap.round,
+
+    // Dark hazard backing + thick multi-layer plasma energy beam.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(leftEnd - 0.15, -0.44, rightEnd + 0.15, 0.44),
+        const Radius.circular(0.32),
+      ),
+      Paint()..color = const Color(0xCC06030E),
+    );
+    final beamStart = Offset(leftEnd, 0);
+    final beamEnd = Offset(rightEnd, 0);
+    for (final (color, width) in [
+      (PinballStyle.coral.withValues(alpha: 0.34), 0.78),
+      (PinballStyle.coral.withValues(alpha: 0.85), 0.42),
+      (const Color(0xFFFFD2C4), 0.2),
+    ]) {
+      canvas.drawLine(
+        beamStart,
+        beamEnd,
+        PinballStyle.createStrokePaint(color, width, cap: StrokeCap.round),
+      );
+    }
+    final arc = Path();
+    const steps = 16;
+    final arcStart = leftEnd + 0.35;
+    final arcSpan = (rightEnd - 0.35) - arcStart;
+    for (var i = 0; i <= steps; i++) {
+      final x = arcStart + (arcSpan * i / steps);
+      final y = math.sin(x * 3.1 + _time * 18) * 0.15;
+      if (i == 0) {
+        arc.moveTo(x, y);
+      } else {
+        arc.lineTo(x, y);
+      }
+    }
+    canvas.drawPath(
+      arc,
+      PinballStyle.createStrokePaint(
+        Colors.white.withValues(alpha: 0.88),
+        0.07,
+        join: StrokeJoin.round,
+      ),
     );
     canvas.drawLine(
-      const Offset(-3, 0),
-      const Offset(3, 0),
-      Paint()
-        ..color = Colors.white
-        ..strokeWidth = 0.055,
+      beamStart,
+      beamEnd,
+      PinballStyle.createStrokePaint(Colors.white, 0.085, cap: StrokeCap.round),
+    );
+    final pulse = 0.5 + 0.5 * math.sin(_time * 14);
+    for (final x in [leftEnd, rightEnd]) {
+      _drawAnchorNode(canvas, Offset(x, 0), PinballStyle.coral, pulse, theme);
+    }
+  }
+
+  void _drawAnchorNode(
+    Canvas canvas,
+    Offset at,
+    Color coreColor,
+    double pulse,
+    WorldVisualTheme theme,
+  ) {
+    canvas.drawCircle(at, 0.58, PinballStyle.silhouettePaint);
+    canvas.drawCircle(
+      at,
+      0.44,
+      theme.createMetalPaint(Rect.fromCircle(center: at, radius: 0.44)),
+    );
+    canvas.drawCircle(at, 0.3, Paint()..color = const Color(0xFF140916));
+    canvas.drawCircle(
+      at,
+      0.21 + pulse * 0.05,
+      Paint()..color = coreColor,
+    );
+    canvas.drawCircle(
+      at,
+      0.1,
+      Paint()..color = Colors.white.withValues(alpha: 0.92),
     );
   }
 }
@@ -1401,20 +1521,21 @@ class TableWall extends BodyComponent<MonPinballGame> {
     return path;
   }();
 
-  static Paint _createStrokePaint(Color color, double width) => Paint()
-    ..color = color
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = width
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round;
-
   // Widening translucent strokes stand in for a blurred glow, which would
   // cost a board-sized offscreen pass every frame.
   static List<Paint> _buildTubeLayers(Color outer, Color core) => [
-    _createStrokePaint(outer.withValues(alpha: 0.1), 0.62),
-    _createStrokePaint(outer.withValues(alpha: 0.22), 0.36),
-    _createStrokePaint(outer, 0.13),
-    _createStrokePaint(core, 0.04),
+    for (final (color, width) in [
+      (outer.withValues(alpha: 0.1), 0.62),
+      (outer.withValues(alpha: 0.22), 0.36),
+      (outer, 0.13),
+      (core, 0.04),
+    ])
+      PinballStyle.createStrokePaint(
+        color,
+        width,
+        cap: StrokeCap.round,
+        join: StrokeJoin.round,
+      ),
   ];
 
   static final _layers = _buildTubeLayers(
@@ -1429,7 +1550,12 @@ class TableWall extends BodyComponent<MonPinballGame> {
     WorldVisualTheme.abyss.railColor,
     WorldVisualTheme.abyss.railCore,
   );
-  static final _shadow = _createStrokePaint(const Color(0xCC020612), 0.42);
+  static final _shadow = PinballStyle.createStrokePaint(
+    const Color(0xCC020612),
+    0.42,
+    cap: StrokeCap.round,
+    join: StrokeJoin.round,
+  );
 
   @override
   void render(Canvas canvas) {
@@ -1455,7 +1581,11 @@ class Slingshot extends BodyComponent<MonPinballGame> with ContactCallbacks {
   final List<Vector2> vertices;
   final Color color;
   double _flash = 0;
+  double _punch = 0;
   late final Vector2 _center = _calculateCenter();
+
+  @visibleForTesting
+  double get hitPunchScale => PinballStyle.calculateHitPunchScale(_punch);
 
   @override
   Body createBody() {
@@ -1467,11 +1597,22 @@ class Slingshot extends BodyComponent<MonPinballGame> with ContactCallbacks {
     return body;
   }
 
+  void resetFeedback() {
+    _flash = 0;
+    _punch = 0;
+  }
+
   @override
   void beginContact(Object other, Contact contact) {
     if (other is PinballBall) {
       _flash = 1;
-      game.addScore(75, _center, color, 'slingshot');
+      _punch = 1;
+      game.addScore(
+        75,
+        _center,
+        selectSlingshotHitColor(game.currentWorld, color),
+        'slingshot',
+      );
     }
   }
 
@@ -1479,18 +1620,44 @@ class Slingshot extends BodyComponent<MonPinballGame> with ContactCallbacks {
   void update(double dt) {
     super.update(dt);
     _flash = math.max(0, _flash - dt * 4.8);
+    _punch = math.max(0, _punch - dt / PinballStyle.hitPunchDuration);
   }
 
   @override
   void render(Canvas canvas) {
+    final punchScale = hitPunchScale;
+    final hasPunch = punchScale != 1;
+    if (hasPunch) {
+      canvas.save();
+      canvas.translate(_center.x, _center.y);
+      canvas.scale(punchScale);
+      canvas.translate(-_center.x, -_center.y);
+    }
     if (game.currentWorld != PinballWorld.garden) {
-      drawWorldSlingshot(canvas, game.currentWorld, vertices, _flash);
+      drawWorldSlingshot(
+        canvas,
+        game.currentWorld,
+        vertices,
+        _flash,
+        roleColor: color,
+      );
+      if (hasPunch) canvas.restore();
       return;
     }
     final points = vertices.map((v) => v.toOffset()).toList();
     final center = _center.toOffset();
     final path = Path()..addPolygon(points, true);
     final bounds = path.getBounds();
+    if (game.configuration != null) {
+      canvas.drawPath(
+        path,
+        PinballStyle.createStrokePaint(
+          PinballStyle.silhouetteHalo,
+          0.42,
+          join: StrokeJoin.round,
+        ),
+      );
+    }
     canvas.drawPath(
       path.shift(const Offset(0, 0.14)),
       Paint()..color = const Color(0xDD020613),
@@ -1507,6 +1674,21 @@ class Slingshot extends BodyComponent<MonPinballGame> with ContactCallbacks {
       final opposite = (inset[(i + 1) % 3] + inset[(i + 2) % 3]) / 2;
       canvas.drawLine(inset[i], opposite, facet);
     }
+    if (_flash > 0) {
+      canvas.drawPath(
+        face,
+        Paint()
+          ..color = Colors.white.withValues(alpha: (_flash * 0.65).clamp(0, 1)),
+      );
+      canvas.drawPath(
+        path,
+        PinballStyle.createStrokePaint(
+          Colors.white.withValues(alpha: _flash * 0.8),
+          0.12,
+          join: StrokeJoin.round,
+        ),
+      );
+    }
     canvas.drawPath(
       face,
       Paint()
@@ -1517,6 +1699,7 @@ class Slingshot extends BodyComponent<MonPinballGame> with ContactCallbacks {
     for (final point in points) {
       _drawGoldStud(canvas, point, 0.22);
     }
+    if (hasPunch) canvas.restore();
   }
 
   Vector2 _calculateCenter() {
@@ -1558,7 +1741,11 @@ class Bumper extends BodyComponent<MonPinballGame> with ContactCallbacks {
   /// Impulse added on contact, on top of the bouncy restitution.
   final double kick;
   double _flash = 0;
+  double _punch = 0;
   double _cooldown = 0;
+
+  @visibleForTesting
+  double get hitPunchScale => PinballStyle.calculateHitPunchScale(_punch);
 
   @override
   Body createBody() {
@@ -1619,6 +1806,7 @@ class Bumper extends BodyComponent<MonPinballGame> with ContactCallbacks {
       _createFixture(body);
     }
     _flash = 0;
+    _punch = 0;
     _cooldown = 0;
   }
 
@@ -1626,13 +1814,20 @@ class Bumper extends BodyComponent<MonPinballGame> with ContactCallbacks {
   void beginContact(Object other, Contact contact) {
     if (other is PinballBall && _cooldown <= 0) {
       _flash = 1;
+      _punch = 1;
       _cooldown = 0.18;
       final push = other.position - position;
       if (push.length2 > 0) {
         push.normalize();
         other.body.applyLinearImpulse(push..scale(kick));
       }
-      game.addScore(points, position, color, 'bumper', hitId: missionId);
+      game.addScore(
+        points,
+        position,
+        selectBumperHitColor(game.currentWorld, style, color),
+        'bumper',
+        hitId: missionId,
+      );
     }
   }
 
@@ -1640,24 +1835,58 @@ class Bumper extends BodyComponent<MonPinballGame> with ContactCallbacks {
   void update(double dt) {
     super.update(dt);
     _flash = math.max(0, _flash - dt * 4.5);
+    _punch = math.max(0, _punch - dt / PinballStyle.hitPunchDuration);
     _cooldown = math.max(0, _cooldown - dt);
   }
 
   @override
   void render(Canvas canvas) {
     if (!body.isActive) return;
+    final punchScale = hitPunchScale;
+    final hasPunch = punchScale != 1;
+    if (hasPunch) {
+      canvas.save();
+      canvas.scale(punchScale);
+    }
     if (game.currentWorld != PinballWorld.garden) {
-      drawWorldBumper(canvas, game.currentWorld, style, radius, _flash);
+      drawWorldBumper(
+        canvas,
+        game.currentWorld,
+        style,
+        radius,
+        _flash,
+        roleColor: color,
+      );
+      if (hasPunch) canvas.restore();
       return;
     }
+    final darkSilhouette = game.configuration != null;
     switch (style) {
       case BumperStyle.jewel:
-        drawJewelBumper(canvas, radius, color, _flash);
+        drawJewelBumper(
+          canvas,
+          radius,
+          color,
+          _flash,
+          darkSilhouette: darkSilhouette,
+        );
       case BumperStyle.post:
-        drawGoldPost(canvas, radius, color, _flash);
+        drawGoldPost(
+          canvas,
+          radius,
+          color,
+          _flash,
+          darkSilhouette: darkSilhouette,
+        );
       case BumperStyle.moon:
-        drawMoonBumper(canvas, radius, _flash);
+        drawMoonBumper(
+          canvas,
+          radius,
+          _flash,
+          darkSilhouette: darkSilhouette,
+        );
     }
+    if (hasPunch) canvas.restore();
   }
 }
 
@@ -1774,7 +2003,11 @@ class DropTarget extends BodyComponent<MonPinballGame> with ContactCallbacks {
   final double targetAngle;
   final String? missionId;
   double _flash = 0;
+  double _punch = 0;
   double _cooldown = 0;
+
+  @visibleForTesting
+  double get hitPunchScale => PinballStyle.calculateHitPunchScale(_punch);
 
   @override
   Body createBody() {
@@ -1788,15 +2021,22 @@ class DropTarget extends BodyComponent<MonPinballGame> with ContactCallbacks {
     return body;
   }
 
+  void resetFeedback() {
+    _flash = 0;
+    _punch = 0;
+    _cooldown = 0;
+  }
+
   @override
   void beginContact(Object other, Contact contact) {
     if (other is PinballBall && _cooldown <= 0) {
       _flash = 1;
+      _punch = 1;
       _cooldown = 0.2;
       game.addScore(
         125,
         position,
-        PinballStyle.red,
+        selectTargetHitColor(game.currentWorld),
         'target',
         hitId: missionId,
       );
@@ -1807,6 +2047,7 @@ class DropTarget extends BodyComponent<MonPinballGame> with ContactCallbacks {
   void update(double dt) {
     super.update(dt);
     _flash = math.max(0, _flash - dt * 5);
+    _punch = math.max(0, _punch - dt / PinballStyle.hitPunchDuration);
     _cooldown = math.max(0, _cooldown - dt);
   }
 
@@ -1818,9 +2059,25 @@ class DropTarget extends BodyComponent<MonPinballGame> with ContactCallbacks {
       halfLength,
       halfHeight,
     );
+    final punchScale = hitPunchScale;
+    final hasPunch = punchScale != 1;
+    if (hasPunch) {
+      canvas.save();
+      canvas.scale(punchScale);
+    }
     if (game.currentWorld != PinballWorld.garden) {
       drawWorldTarget(canvas, game.currentWorld, bounds, _flash);
+      if (hasPunch) canvas.restore();
       return;
+    }
+    if (game.configuration != null) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          bounds.inflate(0.18),
+          const Radius.circular(0.22),
+        ),
+        PinballStyle.silhouettePaint,
+      );
     }
     canvas.drawRRect(
       RRect.fromRectAndRadius(
@@ -1838,8 +2095,8 @@ class DropTarget extends BodyComponent<MonPinballGame> with ContactCallbacks {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Color.lerp(const Color(0xFFF0605A), Colors.white, _flash * 0.6)!,
-            Color.lerp(const Color(0xFFC3302E), Colors.white, _flash * 0.4)!,
+            Color.lerp(const Color(0xFFF0605A), Colors.white, _flash * 0.7)!,
+            Color.lerp(const Color(0xFFC3302E), Colors.white, _flash * 0.45)!,
           ],
         ).createShader(tag),
     );
@@ -1859,6 +2116,23 @@ class DropTarget extends BodyComponent<MonPinballGame> with ContactCallbacks {
       final x = -0.42 + i * 0.28;
       canvas.drawLine(Offset(x + 0.08, -0.26), Offset(x - 0.08, 0.26), seam);
     }
+    if (_flash > 0) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(tag.deflate(0.14), const Radius.circular(0.08)),
+        Paint()
+          ..color = Colors.white.withValues(alpha: (_flash * 0.85).clamp(0, 1)),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          bounds.inflate(0.14),
+          const Radius.circular(0.2),
+        ),
+        PinballStyle.createStrokePaint(
+          Colors.white.withValues(alpha: _flash * 0.85),
+          0.1,
+        ),
+      );
+    }
     for (final end in const [-1.0, 1.0]) {
       final cap = Rect.fromCenter(
         center: Offset(end * (halfLength - 0.2), 0),
@@ -1870,6 +2144,7 @@ class DropTarget extends BodyComponent<MonPinballGame> with ContactCallbacks {
         PinballStyle.createMetalPaint(cap),
       );
     }
+    if (hasPunch) canvas.restore();
   }
 }
 
@@ -1981,8 +2256,8 @@ class Flipper extends BodyComponent<MonPinballGame> {
     final theme = WorldVisualTheme.of(world);
     final bladeColor = switch (world) {
       PinballWorld.garden => PinballStyle.cyan,
-      PinballWorld.neon => const Color(0xFF42C8E8),
-      PinballWorld.abyss => const Color(0xFF3EAFA8),
+      PinballWorld.neon => const Color(0xFFE958C6),
+      PinballWorld.abyss => const Color(0xFF39C7B9),
     };
     canvas.drawPath(
       shape.shift(const Offset(0, 0.16)),
@@ -2035,7 +2310,7 @@ class Flipper extends BodyComponent<MonPinballGame> {
       canvas.drawCircle(
         Offset.zero,
         0.48,
-        Paint()..color = const Color(0xFF0A1D33),
+        Paint()..color = const Color(0xFF1F0D2E),
       );
       final hex = Path();
       for (var i = 0; i < 6; i++) {
@@ -2062,7 +2337,7 @@ class Flipper extends BodyComponent<MonPinballGame> {
       canvas.drawCircle(
         Offset.zero,
         0.48,
-        Paint()..color = const Color(0xFF0A2430),
+        Paint()..color = const Color(0xFF072429),
       );
       canvas.drawCircle(
         Offset.zero,

@@ -10,7 +10,11 @@ import 'pinball_style.dart';
 
 /// Static garden art contains no collision objects: physics stays independent.
 class MoonlitTable extends Component {
-  MoonlitTable(this.garden, {this.shouldRender}) : super(priority: -100);
+  MoonlitTable(
+    this.garden, {
+    this.shouldRender,
+    this.enhancedVignette = false,
+  }) : super(priority: -100);
 
   static const double centerX = 14;
   static const moonCenter = Offset(centerX, 36.8);
@@ -24,6 +28,7 @@ class MoonlitTable extends Component {
 
   final ui.Image garden;
   final bool Function()? shouldRender;
+  final bool enhancedVignette;
 
   /// The static art, pre-rendered at screen resolution. Redrawing the garden
   /// plate, shading, guides and frame from scratch every frame cost several
@@ -99,11 +104,21 @@ class MoonlitTable extends Component {
     canvas.drawRect(
       board,
       Paint()
-        ..shader = const RadialGradient(
-          center: Alignment(0, -0.15),
+        ..shader = RadialGradient(
+          center: const Alignment(0, -0.15),
           radius: 0.95,
-          colors: [Color(0xA6070D26), Color(0x70070D26), Color(0x18070D26)],
-          stops: [0, 0.62, 1],
+          colors: enhancedVignette
+              ? const [
+                  Color(0xC805091E),
+                  Color(0x8805091E),
+                  Color(0x1A05091E),
+                ]
+              : const [
+                  Color(0xA6070D26),
+                  Color(0x70070D26),
+                  Color(0x18070D26),
+                ],
+          stops: enhancedVignette ? const [0, 0.58, 1] : const [0, 0.62, 1],
         ).createShader(board),
     );
     _drawGuides(canvas);
@@ -405,10 +420,18 @@ void _drawSakura(Canvas canvas, Offset center, double radius) {
 }
 
 /// The moon emblem bumper, drawn around its own centre; it brightens on hits.
-void drawMoonBumper(Canvas canvas, double radius, double flash) {
+void drawMoonBumper(
+  Canvas canvas,
+  double radius,
+  double flash, {
+  bool darkSilhouette = false,
+}) {
   canvas.save();
   canvas.scale(radius / 2.6);
   const center = Offset.zero;
+  if (darkSilhouette) {
+    canvas.drawCircle(center, 2.88, PinballStyle.silhouettePaint);
+  }
   canvas.drawCircle(center, 2.6, Paint()..color = const Color(0xE60B2633));
   canvas.drawCircle(
     center,
@@ -463,19 +486,33 @@ void drawMoonBumper(Canvas canvas, double radius, double flash) {
   if (flash > 0) {
     canvas.drawCircle(
       center,
+      1.32,
+      Paint()..color = Colors.white.withValues(alpha: (flash * 0.92).clamp(0, 1)),
+    );
+    canvas.drawCircle(
+      center,
       2.95,
-      Paint()
-        ..color = PinballStyle.text.withValues(alpha: flash * 0.8)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.12,
+      PinballStyle.createStrokePaint(
+        PinballStyle.text.withValues(alpha: flash * 0.85),
+        0.14,
+      ),
     );
   }
   canvas.restore();
 }
 
 /// A small gold post with a coloured lens, for the mid-field mini bumpers.
-void drawGoldPost(Canvas canvas, double radius, Color color, double flash) {
+void drawGoldPost(
+  Canvas canvas,
+  double radius,
+  Color color,
+  double flash, {
+  bool darkSilhouette = false,
+}) {
   final bounds = Rect.fromCircle(center: Offset.zero, radius: radius);
+  if (darkSilhouette) {
+    canvas.drawCircle(Offset.zero, radius + 0.22, PinballStyle.silhouettePaint);
+  }
   canvas.drawCircle(
     const Offset(0, 0.14),
     radius,
@@ -495,17 +532,28 @@ void drawGoldPost(Canvas canvas, double radius, Color color, double flash) {
   if (flash > 0) {
     canvas.drawCircle(
       Offset.zero,
-      radius + 0.2,
-      Paint()
-        ..color = color.withValues(alpha: flash * 0.8)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.08,
+      radius * 0.52,
+      Paint()..color = Colors.white.withValues(alpha: (flash * 0.9).clamp(0, 1)),
+    );
+    canvas.drawCircle(
+      Offset.zero,
+      radius + 0.22,
+      PinballStyle.createStrokePaint(
+        Color.lerp(color, Colors.white, 0.5)!.withValues(alpha: flash * 0.88),
+        0.1,
+      ),
     );
   }
 }
 
 /// Draw a jewel inside the physical bumper's existing circular footprint.
-void drawJewelBumper(Canvas canvas, double radius, Color color, double flash) {
+void drawJewelBumper(
+  Canvas canvas,
+  double radius,
+  Color color,
+  double flash, {
+  bool darkSilhouette = false,
+}) {
   final outline = Path();
   for (var i = 0; i < 8; i++) {
     final angle = math.pi / 8 + i * math.pi / 4;
@@ -517,6 +565,9 @@ void drawJewelBumper(Canvas canvas, double radius, Color color, double flash) {
     }
   }
   outline.close();
+  if (darkSilhouette) {
+    canvas.drawCircle(Offset.zero, radius + 0.24, PinballStyle.silhouettePaint);
+  }
   canvas.drawPath(
     outline.shift(const Offset(0, 0.14)),
     Paint()..color = Colors.black,
@@ -567,11 +618,16 @@ void drawJewelBumper(Canvas canvas, double radius, Color color, double flash) {
   if (flash > 0) {
     canvas.drawCircle(
       Offset.zero,
-      radius + 0.25,
-      Paint()
-        ..color = color.withValues(alpha: flash * 0.8)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.08,
+      radius * 0.44,
+      Paint()..color = Colors.white.withValues(alpha: (flash * 0.92).clamp(0, 1)),
+    );
+    canvas.drawCircle(
+      Offset.zero,
+      radius + 0.26,
+      PinballStyle.createStrokePaint(
+        Color.lerp(color, Colors.white, 0.5)!.withValues(alpha: flash * 0.88),
+        0.1,
+      ),
     );
   }
 }

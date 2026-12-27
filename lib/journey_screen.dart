@@ -145,24 +145,20 @@ class _JourneyHomeState extends State<JourneyHome> {
                     ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(14),
-                      gradient: LinearGradient(
+                      gradient: const LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [
-                          Color.lerp(theme.accent, Colors.white, 0.25)!,
-                          theme.accent,
-                          Color.lerp(theme.accent, theme.trimColor, 0.35)!,
-                        ],
+                        colors: PinballStyle.ctaGradientColors,
                       ),
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.45),
-                        width: 1.1,
+                        color: PinballStyle.ctaBorder,
+                        width: 1.15,
                       ),
-                      boxShadow: [
+                      boxShadow: const [
                         BoxShadow(
-                          color: theme.accent.withValues(alpha: 0.28),
+                          color: PinballStyle.ctaShadow,
                           blurRadius: 12,
-                          offset: const Offset(0, 4),
+                          offset: Offset(0, 4),
                         ),
                       ],
                     ),
@@ -170,13 +166,13 @@ class _JourneyHomeState extends State<JourneyHome> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         const DiamondOrnament(
-                          color: Color(0xFF14182D),
+                          color: PinballStyle.ctaForeground,
                           borderColor: Color(0xFF423A58),
                           size: 6,
                         ),
                         const SizedBox(width: 10),
                         const ArcadePlayIcon(
-                          color: Color(0xFF111528),
+                          color: PinballStyle.ctaForeground,
                           size: 16,
                         ),
                         const SizedBox(width: 8),
@@ -185,7 +181,7 @@ class _JourneyHomeState extends State<JourneyHome> {
                             ctaLabel,
                             textAlign: TextAlign.center,
                             style: const TextStyle(
-                              color: Color(0xFF111528),
+                              color: PinballStyle.ctaForeground,
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.5,
@@ -194,7 +190,7 @@ class _JourneyHomeState extends State<JourneyHome> {
                         ),
                         const SizedBox(width: 10),
                         const DiamondOrnament(
-                          color: Color(0xFF14182D),
+                          color: PinballStyle.ctaForeground,
                           borderColor: Color(0xFF423A58),
                           size: 6,
                         ),
@@ -2450,9 +2446,10 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                       const SizedBox(height: 20),
                       if (_paused)
                         FilledButton.icon(
+                          key: const ValueKey('overlay-primary-cta'),
                           style: FilledButton.styleFrom(
-                            backgroundColor: theme.accent,
-                            foregroundColor: const Color(0xFF111528),
+                            backgroundColor: PinballStyle.ctaPrimary,
+                            foregroundColor: PinballStyle.ctaForeground,
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -2460,7 +2457,7 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                           ),
                           onPressed: _resumeRun,
                           icon: const ArcadePlayIcon(
-                            color: Color(0xFF111528),
+                            color: PinballStyle.ctaForeground,
                             size: 15,
                           ),
                           label: const Text(
@@ -2470,9 +2467,10 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                         )
                       else if (cleared)
                         FilledButton.icon(
+                          key: const ValueKey('overlay-primary-cta'),
                           style: FilledButton.styleFrom(
-                            backgroundColor: theme.accent,
-                            foregroundColor: const Color(0xFF111528),
+                            backgroundColor: PinballStyle.ctaPrimary,
+                            foregroundColor: PinballStyle.ctaForeground,
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -2487,11 +2485,11 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                                 },
                           icon: lastStage
                               ? const ArcadeSparkIcon(
-                                  color: Color(0xFF111528),
+                                  color: PinballStyle.ctaForeground,
                                   size: 16,
                                 )
                               : const ArcadePlayIcon(
-                                  color: Color(0xFF111528),
+                                  color: PinballStyle.ctaForeground,
                                   size: 15,
                                 ),
                           label: Text(
@@ -2501,9 +2499,10 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                         )
                       else
                         FilledButton.icon(
+                          key: const ValueKey('overlay-primary-cta'),
                           style: FilledButton.styleFrom(
-                            backgroundColor: theme.accent,
-                            foregroundColor: const Color(0xFF111528),
+                            backgroundColor: PinballStyle.ctaPrimary,
+                            foregroundColor: PinballStyle.ctaForeground,
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),

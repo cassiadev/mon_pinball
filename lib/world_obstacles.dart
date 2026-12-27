@@ -67,11 +67,22 @@ class NeonElectrode extends BodyComponent<MonPinballGame> {
     );
     final edge = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.055;
+      ..strokeWidth = 0.08;
+    // Draw dark silhouette halos first so both arms cut cleanly across floor art.
+    for (var arm = 0; arm < 2; arm++) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          bounds.inflate(0.16),
+          const Radius.circular(0.18),
+        ),
+        PinballStyle.silhouettePaint,
+      );
+      canvas.rotate(math.pi / 2);
+    }
     for (var arm = 0; arm < 2; arm++) {
       canvas.drawRect(
         bounds.shift(const Offset(0, 0.13)),
-        Paint()..color = const Color(0xBB020714),
+        Paint()..color = const Color(0xCC020510),
       );
       canvas.drawRect(
         bounds,
@@ -79,33 +90,64 @@ class NeonElectrode extends BodyComponent<MonPinballGame> {
           ..shader = const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFF286985), Color(0xFF0E2B42), Color(0xFF1F4B66)],
+            colors: [Color(0xFF9E3EC4), Color(0xFF47186B), Color(0xFF7D2DA3)],
           ).createShader(bounds),
       );
+      canvas.drawRect(bounds, edge..color = const Color(0xFFFFA3EB));
+      // High-luminance hot-pink and white plasma core line along the arm.
       canvas.drawLine(
-        const Offset(-halfLength + 0.35, 0),
-        const Offset(halfLength - 0.35, 0),
-        Paint()
-          ..color = const Color(0xFF83FBF2).withValues(alpha: 0.5)
-          ..strokeWidth = 0.05,
+        const Offset(-halfLength + 0.2, 0),
+        const Offset(halfLength - 0.2, 0),
+        PinballStyle.createStrokePaint(
+          const Color(0xFFFF5CD1),
+          0.11,
+          cap: StrokeCap.round,
+        ),
       );
-      canvas.drawRect(bounds, edge..color = const Color(0xFF8EFDF8));
+      canvas.drawLine(
+        const Offset(-halfLength + 0.25, 0),
+        const Offset(halfLength - 0.25, 0),
+        PinballStyle.createStrokePaint(
+          Colors.white.withValues(alpha: 0.92),
+          0.048,
+          cap: StrokeCap.round,
+        ),
+      );
       for (final end in [-1.0, 1.0]) {
         final tip = Rect.fromLTRB(
-          end > 0 ? 2.65 : -halfLength,
+          end > 0 ? 2.55 : -halfLength,
           -halfThickness,
-          end > 0 ? halfLength : -2.65,
+          end > 0 ? halfLength : -2.55,
           halfThickness,
         );
         canvas.drawRect(tip, theme.createMetalPaint(tip));
         canvas.drawLine(
-          Offset(end * 2.65, -halfThickness),
-          Offset(end * 2.65, halfThickness),
-          edge..color = const Color(0xFFFF8CE3),
+          Offset(end * 2.55, -halfThickness),
+          Offset(end * 2.55, halfThickness),
+          PinballStyle.createStrokePaint(const Color(0xFFFFB84D), 0.085),
+        );
+        canvas.drawLine(
+          Offset(end * 2.7, 0),
+          Offset(end * (halfLength - 0.06), 0),
+          PinballStyle.createStrokePaint(
+            const Color(0xFFFF6EDB),
+            0.14,
+            cap: StrokeCap.round,
+          ),
+        );
+        canvas.drawLine(
+          Offset(end * 2.75, 0),
+          Offset(end * (halfLength - 0.06), 0),
+          PinballStyle.createStrokePaint(
+            Colors.white,
+            0.06,
+            cap: StrokeCap.round,
+          ),
         );
       }
       canvas.rotate(math.pi / 2);
     }
+    canvas.drawCircle(Offset.zero, 0.72, PinballStyle.silhouettePaint);
     canvas.drawCircle(
       const Offset(0, 0.12),
       0.56,
@@ -118,17 +160,22 @@ class NeonElectrode extends BodyComponent<MonPinballGame> {
     );
     canvas.drawCircle(
       Offset.zero,
-      0.38,
-      Paint()..color = const Color(0xFF0A1F33),
+      0.39,
+      Paint()..color = const Color(0xFF1C0C2E),
     );
     canvas.drawCircle(
       Offset.zero,
-      0.28,
+      0.3,
       PinballStyle.createLensPaint(
-        Rect.fromCircle(center: Offset.zero, radius: 0.28),
-        theme.accent,
-        0.25,
+        Rect.fromCircle(center: Offset.zero, radius: 0.3),
+        theme.secondary,
+        0.35,
       ),
+    );
+    canvas.drawCircle(
+      Offset.zero,
+      0.11,
+      Paint()..color = Colors.white.withValues(alpha: 0.9),
     );
   }
 }
@@ -199,6 +246,13 @@ class AbyssSluice extends BodyComponent<MonPinballGame> {
       halfWidth,
       halfHeight,
     );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        bounds.inflate(0.18),
+        const Radius.circular(0.18),
+      ),
+      PinballStyle.silhouettePaint,
+    );
     canvas.drawRect(
       bounds.shift(const Offset(0, 0.14)),
       Paint()..color = const Color(0xCC020912),
@@ -209,34 +263,171 @@ class AbyssSluice extends BodyComponent<MonPinballGame> {
         ..shader = const LinearGradient(
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
-          colors: [Color(0xFF4F7278), Color(0xFF28454F), Color(0xFF1A313B)],
+          colors: [Color(0xFFE0BF7E), Color(0xFF9E7A44), Color(0xFF6E522B)],
         ).createShader(bounds),
     );
     for (final end in [-1.0, 1.0]) {
       final cap = Rect.fromLTRB(
         -halfWidth,
-        end < 0 ? -halfHeight : halfHeight - 0.36,
+        end < 0 ? -halfHeight : halfHeight - 0.38,
         halfWidth,
-        end < 0 ? -halfHeight + 0.36 : halfHeight,
+        end < 0 ? -halfHeight + 0.38 : halfHeight,
       );
       canvas.drawRect(cap, theme.createMetalPaint(cap));
     }
+    // Bright bronze-ivory outer rim elevates the moving sluice off the channel.
     canvas.drawRect(
       bounds,
-      theme.createMetalPaint(bounds)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.065,
+      PinballStyle.createStrokePaint(const Color(0xFFFFF2CE), 0.088),
     );
-    final rune = Paint()
-      ..color = const Color(0xFF77EFE6)
-      ..strokeWidth = 0.065
-      ..strokeCap = StrokeCap.round;
+    // Luminous coral glow + ivory-gold rune spine down the center.
+    canvas.drawLine(
+      const Offset(0, -1.9),
+      const Offset(0, 1.9),
+      PinballStyle.createStrokePaint(
+        const Color(0xFFFF7A66).withValues(alpha: 0.72),
+        0.17,
+        cap: StrokeCap.round,
+      ),
+    );
+    final rune = PinballStyle.createStrokePaint(
+      const Color(0xFFFFF6D6),
+      0.072,
+      cap: StrokeCap.round,
+    );
     for (var y = -1.6; y <= 1.61; y += 0.8) {
-      canvas.drawLine(Offset(-0.12, y), Offset(0.12, y + 0.16), rune);
-      canvas.drawLine(Offset(0, y - 0.15), Offset(0, y + 0.31), rune);
+      canvas.drawLine(Offset(-0.14, y), Offset(0.14, y + 0.16), rune);
+      canvas.drawLine(Offset(0, y - 0.16), Offset(0, y + 0.32), rune);
     }
   }
 }
+
+(Color, Color, Color) _selectWorldBumperPalette(
+  PinballWorld world,
+  BumperStyle style,
+  Color? roleColor,
+) => world == PinballWorld.neon
+    ? switch (style) {
+        BumperStyle.post => (
+          const Color(0xFFFFB84D),
+          const Color(0xFFC4641C),
+          const Color(0xFFFFE59A),
+        ),
+        BumperStyle.moon => (
+          const Color(0xFFFF68CE),
+          const Color(0xFF9E2578),
+          const Color(0xFFFFD88A),
+        ),
+        BumperStyle.jewel =>
+          roleColor == PinballStyle.yellow
+              ? (
+                  const Color(0xFFFFB84D),
+                  const Color(0xFFC4641C),
+                  const Color(0xFFFFE59A),
+                )
+              : roleColor == PinballStyle.red
+              ? (
+                  const Color(0xFFFF5AC8),
+                  const Color(0xFFA8237D),
+                  const Color(0xFFFFC4EE),
+                )
+              : (
+                  const Color(0xFFE978FF),
+                  const Color(0xFF832BA8),
+                  const Color(0xFFF4D0FF),
+                ),
+      }
+    : switch (style) {
+        BumperStyle.moon => (
+          const Color(0xFFFFD46B),
+          const Color(0xFFA36E24),
+          const Color(0xFFFFF0C2),
+        ),
+        BumperStyle.post => (
+          const Color(0xFFFFD46B),
+          const Color(0xFFA36E24),
+          const Color(0xFFFFF0C2),
+        ),
+        BumperStyle.jewel =>
+          roleColor == PinballStyle.yellow
+              ? (
+                  const Color(0xFFFFD46B),
+                  const Color(0xFFA36E24),
+                  const Color(0xFFFFF0C2),
+                )
+              : roleColor == PinballStyle.red
+              ? (
+                  const Color(0xFFFF7664),
+                  const Color(0xFFA83E35),
+                  const Color(0xFFFFC9BE),
+                )
+              : (
+                  const Color(0xFFFFA55E),
+                  const Color(0xFF9C5129),
+                  const Color(0xFFFFDFB8),
+                ),
+      };
+
+(Color, Color, Color) _selectWorldSlingshotPalette(
+  PinballWorld world,
+  Color? roleColor,
+) => world == PinballWorld.neon
+    ? (roleColor == PinballStyle.yellow
+          ? (
+              const Color(0xFFDE7F26),
+              const Color(0xFFFFDA7A),
+              const Color(0xFFFF63CB),
+            )
+          : roleColor == PinballStyle.red
+          ? (
+              const Color(0xFFDB3D98),
+              const Color(0xFFFFA3E4),
+              const Color(0xFFFFC059),
+            )
+          : (
+              const Color(0xFFB83CC8),
+              const Color(0xFFF6A3FF),
+              const Color(0xFFFFB84D),
+            ))
+    : (roleColor == PinballStyle.yellow
+          ? (
+              const Color(0xFFC98A2E),
+              const Color(0xFFFFE699),
+              const Color(0xFFFF7B68),
+            )
+          : roleColor == PinballStyle.red
+          ? (
+              const Color(0xFFCF4F43),
+              const Color(0xFFFFBEB3),
+              const Color(0xFFFFE08A),
+            )
+          : (
+              const Color(0xFFC86C42),
+              const Color(0xFFFFD59E),
+              const Color(0xFF5CF2E0),
+            ));
+
+/// Returns the impact pulse color matching the bumper's rendered world palette.
+Color selectBumperHitColor(
+  PinballWorld world,
+  BumperStyle style,
+  Color roleColor,
+) => world == PinballWorld.garden
+    ? roleColor
+    : _selectWorldBumperPalette(world, style, roleColor).$1;
+
+/// Returns the impact pulse color matching the slingshot's rendered palette.
+Color selectSlingshotHitColor(PinballWorld world, Color roleColor) =>
+    world == PinballWorld.garden
+    ? roleColor
+    : _selectWorldSlingshotPalette(world, roleColor).$2;
+
+/// Returns the impact pulse color matching the drop target's rendered palette.
+Color selectTargetHitColor(PinballWorld world) => switch (world) {
+  PinballWorld.garden => PinballStyle.red,
+  PinballWorld.neon => const Color(0xFFFFB84D),
+  PinballWorld.abyss => const Color(0xFFFF8875),
+};
 
 /// Circular trim follows the same silhouette as the existing circle fixture.
 void drawWorldBumper(
@@ -244,19 +435,22 @@ void drawWorldBumper(
   PinballWorld world,
   BumperStyle style,
   double radius,
-  double flash,
-) {
+  double flash, {
+  Color? roleColor,
+}) {
   final neon = world == PinballWorld.neon;
   final theme = WorldVisualTheme.of(world);
   final bounds = Rect.fromCircle(center: Offset.zero, radius: radius);
-  final accent = neon
-      ? (style == BumperStyle.moon
-            ? const Color(0xFFD69BFF)
-            : const Color(0xFF72FFF4))
-      : (style == BumperStyle.moon
-            ? const Color(0xFFFFE5A6)
-            : const Color(0xFF79EAE0));
 
+  // Warm high-saturation obstacle accents separated from cool dark floor art.
+  final (accent, innerColor, coreRim) = _selectWorldBumperPalette(
+    world,
+    style,
+    roleColor,
+  );
+
+  // Dark silhouette halo separates the bumper from background geometric lines.
+  canvas.drawCircle(Offset.zero, radius + 0.24, PinballStyle.silhouettePaint);
   // Contact shadow and beveled metallic housing inside exact collision radius.
   canvas.drawCircle(
     const Offset(0, 0.14),
@@ -267,14 +461,11 @@ void drawWorldBumper(
   canvas.drawCircle(
     Offset.zero,
     radius * 0.87,
-    Paint()..color = neon ? const Color(0xFF0A1428) : const Color(0xFF0A202B),
+    Paint()..color = neon ? const Color(0xFF150A24) : const Color(0xFF0A1D22),
   );
 
   // Faceted inner ring for material depth matching Moonlit's jewel richness.
   final facetCount = neon ? 6 : 8;
-  final innerColor = neon
-      ? const Color(0xFF287396)
-      : const Color(0xFF39767A);
   for (var i = 0; i < facetCount; i++) {
     final a = -math.pi / 2 + i * math.pi * 2 / facetCount;
     final b = a + math.pi * 2 / facetCount;
@@ -292,7 +483,7 @@ void drawWorldBumper(
         ..color = Color.lerp(
           innerColor,
           i < facetCount ~/ 2 ? Colors.white : Colors.black,
-          0.18,
+          0.2,
         )!,
     );
     canvas.drawPath(
@@ -307,15 +498,15 @@ void drawWorldBumper(
   final edge = Paint()
     ..color = Color.lerp(accent, Colors.white, flash)!
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 0.075;
+    ..strokeWidth = 0.095;
   canvas.drawCircle(Offset.zero, radius * 0.84, edge);
 
   // Luminous glass lens core.
-  final coreR = radius * 0.48;
+  final coreR = radius * 0.49;
   canvas.drawCircle(
     Offset.zero,
-    coreR + 0.05,
-    Paint()..color = theme.trimColor,
+    coreR + 0.06,
+    Paint()..color = coreRim,
   );
   canvas.drawCircle(
     Offset.zero,
@@ -334,8 +525,8 @@ void drawWorldBumper(
         Offset(side * inset, -radius * 0.25),
         Offset(side * inset, radius * 0.25),
         edge
-          ..color = Colors.white.withValues(alpha: 0.78)
-          ..strokeWidth = style == BumperStyle.post ? 0.07 : 0.11,
+          ..color = Colors.white.withValues(alpha: 0.85)
+          ..strokeWidth = style == BumperStyle.post ? 0.075 : 0.115,
       );
     }
     canvas.drawLine(Offset(-inset, 0), Offset(inset, 0), edge);
@@ -349,19 +540,24 @@ void drawWorldBumper(
     canvas.drawPath(
       rune,
       edge
-        ..color = Colors.white.withValues(alpha: 0.82)
-        ..strokeWidth = 0.085,
+        ..color = Colors.white.withValues(alpha: 0.88)
+        ..strokeWidth = 0.09,
     );
   }
 
   if (flash > 0) {
     canvas.drawCircle(
       Offset.zero,
-      radius + 0.24,
-      Paint()
-        ..color = accent.withValues(alpha: flash * 0.85)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.095,
+      coreR + 0.04,
+      Paint()..color = Colors.white.withValues(alpha: (flash * 0.92).clamp(0, 1)),
+    );
+    canvas.drawCircle(
+      Offset.zero,
+      radius + 0.28,
+      PinballStyle.createStrokePaint(
+        Color.lerp(accent, Colors.white, 0.5)!.withValues(alpha: flash * 0.9),
+        0.115,
+      ),
     );
   }
 }
@@ -370,8 +566,9 @@ void drawWorldSlingshot(
   Canvas canvas,
   PinballWorld world,
   List<Vector2> vertices,
-  double flash,
-) {
+  double flash, {
+  Color? roleColor,
+}) {
   final neon = world == PinballWorld.neon;
   final theme = WorldVisualTheme.of(world);
   final points = vertices.map((vertex) => Offset(vertex.x, vertex.y)).toList();
@@ -383,6 +580,20 @@ void drawWorldSlingshot(
       .toList();
   final innerFace = Path()..addPolygon(inset, true);
 
+  final (faceColor, accent, nodeColor) = _selectWorldSlingshotPalette(
+    world,
+    roleColor,
+  );
+
+  // Dark silhouette halo separates the slingshot cleanly from floor rails.
+  canvas.drawPath(
+    outline,
+    PinballStyle.createStrokePaint(
+      PinballStyle.silhouetteHalo,
+      0.44,
+      join: StrokeJoin.round,
+    ),
+  );
   canvas.drawPath(
     outline.shift(const Offset(0, 0.14)),
     Paint()..color = const Color(0xDD020612),
@@ -390,22 +601,19 @@ void drawWorldSlingshot(
   canvas.drawPath(outline, theme.createMetalPaint(bounds));
   canvas.drawPath(
     innerFace,
-    PinballStyle.createLensPaint(
-      bounds,
-      neon ? const Color(0xFF287D9C) : const Color(0xFF2E6B6D),
-      flash,
-    ),
+    PinballStyle.createLensPaint(bounds, faceColor, flash),
   );
 
-  final accent = neon ? const Color(0xFF7CF8EE) : const Color(0xFF9DECE0);
   final line = Paint()
     ..color = Color.lerp(accent, Colors.white, flash)!
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 0.065
+    ..strokeWidth = 0.08
     ..strokeJoin = StrokeJoin.round;
   canvas.drawPath(innerFace, line);
 
   if (neon) {
+    canvas.save();
+    canvas.clipPath(innerFace);
     for (var i = 0; i < inset.length; i++) {
       final from = inset[i];
       final end = center + (inset[(i + 1) % inset.length] - center) * 0.45;
@@ -414,13 +622,15 @@ void drawWorldSlingshot(
           ..moveTo(from.dx, from.dy)
           ..lineTo(center.dx, from.dy)
           ..lineTo(center.dx, end.dy),
-        line..strokeWidth = 0.045,
+        line..strokeWidth = 0.055,
       );
     }
+    canvas.restore();
+    canvas.drawCircle(center, 0.25, Paint()..color = nodeColor);
     canvas.drawCircle(
       center,
-      0.22,
-      Paint()..color = const Color(0xFFFF96E5),
+      0.1,
+      Paint()..color = Colors.white.withValues(alpha: 0.85),
     );
   } else {
     final rune = Path()
@@ -429,27 +639,38 @@ void drawWorldSlingshot(
       ..lineTo(center.dx, center.dy + 0.58)
       ..lineTo(center.dx - 0.36, center.dy)
       ..close();
-    canvas.drawPath(rune, line..strokeWidth = 0.085);
+    canvas.drawPath(rune, line..strokeWidth = 0.09);
     for (final point in inset) {
       canvas.drawLine(
         point,
         center + (point - center) * 0.58,
-        line..strokeWidth = 0.05,
+        line..strokeWidth = 0.055,
       );
     }
+  }
+
+  if (flash > 0) {
+    canvas.drawPath(
+      innerFace,
+      Paint()..color = Colors.white.withValues(alpha: (flash * 0.72).clamp(0, 1)),
+    );
+    canvas.drawPath(
+      outline,
+      PinballStyle.createStrokePaint(
+        Colors.white.withValues(alpha: flash * 0.85),
+        0.14,
+        join: StrokeJoin.round,
+      ),
+    );
   }
 
   for (final point in points) {
     canvas.drawCircle(
       point,
-      0.21,
-      theme.createMetalPaint(Rect.fromCircle(center: point, radius: 0.21)),
+      0.22,
+      theme.createMetalPaint(Rect.fromCircle(center: point, radius: 0.22)),
     );
-    canvas.drawCircle(
-      point,
-      0.08,
-      Paint()..color = neon ? const Color(0xFFFF8DDD) : theme.accent,
-    );
+    canvas.drawCircle(point, 0.09, Paint()..color = nodeColor);
   }
 }
 
@@ -461,8 +682,16 @@ void drawWorldTarget(
 ) {
   final neon = world == PinballWorld.neon;
   final theme = WorldVisualTheme.of(world);
-  final accent = neon ? const Color(0xFF83FFF4) : const Color(0xFF8CEAD8);
+  final accent = neon ? const Color(0xFFFFE38A) : const Color(0xFFFFE999);
+  final rim = neon ? const Color(0xFFFFD875) : const Color(0xFFFFC2B3);
 
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      bounds.inflate(0.18),
+      const Radius.circular(0.22),
+    ),
+    PinballStyle.silhouettePaint,
+  );
   canvas.drawRRect(
     RRect.fromRectAndRadius(
       bounds.shift(const Offset(0, 0.14)),
@@ -479,32 +708,44 @@ void drawWorldTarget(
         end: Alignment.bottomCenter,
         colors: neon
             ? [
-                Color.lerp(const Color(0xFF2E7C9C), Colors.white, flash * 0.6)!,
-                Color.lerp(const Color(0xFF132D47), Colors.white, flash * 0.4)!,
+                Color.lerp(const Color(0xFFFFA338), Colors.white, flash * 0.75)!,
+                Color.lerp(const Color(0xFFBF4414), Colors.white, flash * 0.5)!,
               ]
             : [
-                Color.lerp(const Color(0xFF3F7E7A), Colors.white, flash * 0.6)!,
-                Color.lerp(const Color(0xFF1A3D43), Colors.white, flash * 0.4)!,
+                Color.lerp(const Color(0xFFEB6B59), Colors.white, flash * 0.75)!,
+                Color.lerp(const Color(0xFF942F2B), Colors.white, flash * 0.5)!,
               ],
       ).createShader(body),
   );
   final line = Paint()
-    ..color = Color.lerp(accent, Colors.white, flash)!
+    ..color = Color.lerp(rim, Colors.white, flash)!
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 0.065;
+    ..strokeWidth = 0.08;
   canvas.drawRRect(
     RRect.fromRectAndRadius(body, const Radius.circular(0.1)),
     line,
   );
 
   if (neon) {
-    canvas.drawRect(const Rect.fromLTWH(-0.62, -0.22, 1.24, 0.44), line);
+    canvas.drawRect(
+      const Rect.fromLTWH(-0.66, -0.24, 1.32, 0.48),
+      line..color = Color.lerp(accent, Colors.white, flash)!,
+    );
     canvas.drawLine(
-      const Offset(-0.46, 0.12),
-      const Offset(0.46, -0.12),
-      line..color = const Color(0xFFFF9BE6),
+      const Offset(-0.5, 0.13),
+      const Offset(0.5, -0.13),
+      Paint()
+        ..color = Color.lerp(const Color(0xFFFF7CE0), Colors.white, flash)!
+        ..strokeWidth = 0.095
+        ..strokeCap = StrokeCap.round,
     );
   } else {
+    final rune = PinballStyle.createStrokePaint(
+      Color.lerp(accent, Colors.white, flash)!,
+      0.085,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    );
     for (final x in [-0.65, 0.0, 0.65]) {
       canvas.drawPath(
         Path()
@@ -513,9 +754,26 @@ void drawWorldTarget(
           ..lineTo(x + 0.18, -0.22)
           ..moveTo(x, 0)
           ..lineTo(x, 0.26),
-        line,
+        rune,
       );
     }
+  }
+
+  if (flash > 0) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(body.deflate(0.14), const Radius.circular(0.08)),
+      Paint()..color = Colors.white.withValues(alpha: (flash * 0.85).clamp(0, 1)),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        bounds.inflate(0.14),
+        const Radius.circular(0.2),
+      ),
+      PinballStyle.createStrokePaint(
+        Colors.white.withValues(alpha: flash * 0.85),
+        0.1,
+      ),
+    );
   }
 
   for (final end in [-1.0, 1.0]) {

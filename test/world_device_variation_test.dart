@@ -212,27 +212,126 @@ Future<void> main() async {
   );
 
   testWidgets(
-    'current bends horizontally, reverses and leaves vertical escape',
+    'current strongly bends fast plunges, cushions excessive drop speed, reverses, and preserves upward and faster flow',
     (tester) async {
       final game = await loadWorld(tester, PinballWorld.abyss);
+      final current = game.world.children.whereType<AbyssCurrent>().single;
       final ball = placeBall(game, Vector2(14, 28), Vector2(0, 8));
       game.stepEngine();
-      expect(ball.body.linearVelocity.x, greaterThan(0));
+      expect(ball.body.linearVelocity.x, greaterThan(9));
       expect(ball.body.linearVelocity.y, closeTo(8, 0.01));
+      expect(current.surgeStrength, 1);
       for (var frame = 0; frame < 35; frame++) {
         game.stepEngine();
       }
       expect(ball.position.y, greaterThan(31.5));
+
+      // A fast downward plunge from above is cushioned above the threshold and
+      // curves strongly with the current rather than flying straight through.
       ball.body.setType(BodyType.static);
       ball.body.setTransform(game.launchPosition, 0);
-      for (var frame = 0; frame < 170; frame++) {
+      for (var frame = 0; frame < 20; frame++) {
+        game.stepEngine();
+      }
+      placeBall(game, Vector2(14, 26.8), Vector2(0, 48));
+      for (var frame = 0; frame < 8; frame++) {
+        game.stepEngine();
+      }
+      expect(ball.body.linearVelocity.x, greaterThan(16));
+      expect(
+        ball.body.linearVelocity.x,
+        lessThanOrEqualTo(AbyssCurrent.descendingMaxFlowSpeed + 0.01),
+      );
+      expect(ball.body.linearVelocity.y, lessThan(40));
+      expect(
+        ball.body.linearVelocity.y,
+        greaterThanOrEqualTo(AbyssCurrent.plungeDragThreshold),
+      );
+
+      // Fast upward boss-aiming shots (|v| > 32) keep their vertical lift and
+      // stay on the controllable ascending carry profile without jumping to the
+      // descending impulse.
+      ball.body.setType(BodyType.static);
+      ball.body.setTransform(game.launchPosition, 0);
+      for (var frame = 0; frame < 20; frame++) {
+        game.stepEngine();
+      }
+      placeBall(game, Vector2(14, 30.5), Vector2(0, -40));
+      game.stepEngine();
+      expect(ball.body.linearVelocity.y, closeTo(-40, 0.01));
+      expect(ball.body.linearVelocity.x, greaterThan(4));
+      expect(
+        ball.body.linearVelocity.x,
+        lessThan(AbyssCurrent.descendingEntryImpulse),
+      );
+
+      // Visual border grazing (within half a ball radius of the water frame)
+      // and swept fast corner crossings still catch the current.
+      ball.body.setType(BodyType.static);
+      ball.body.setTransform(game.launchPosition, 0);
+      for (var frame = 0; frame < 20; frame++) {
+        game.stepEngine();
+      }
+      placeBall(game, Vector2(9.8, 28), Vector2(0, 10));
+      game.stepEngine();
+      expect(ball.body.linearVelocity.x, greaterThan(9));
+      expect(current.surgeStrength, 1);
+
+      ball.body.setType(BodyType.static);
+      ball.body.setTransform(game.launchPosition, 0);
+      for (var frame = 0; frame < 20; frame++) {
+        game.stepEngine();
+      }
+      // Starts outside hitRegion's right edge and ends above its top edge,
+      // clipping the top-right corner in one step and deflecting rightward.
+      placeBall(game, Vector2(18.55, 26.5), Vector2(-40, -40));
+      game.stepEngine();
+      expect(
+        AbyssCurrent.hitRegion.contains(
+          Offset(ball.position.x, ball.position.y),
+        ),
+        isFalse,
+      );
+      expect(ball.body.linearVelocity.x, greaterThan(-36));
+      expect(current.surgeStrength, 1);
+
+      // A ball already faster than maxFlowSpeed in the same direction is not braked.
+      placeBall(game, Vector2(14, 28), Vector2(32, 8));
+      game.stepEngine();
+      expect(ball.body.linearVelocity.x, closeTo(32, 0.01));
+
+      // Wake keeps its original splash direction while fading across the 3.0s
+      // reversal (128 frames elapsed so far; advance to ~2.95s, splash, then
+      // cross 3.0s).
+      ball.body.setType(BodyType.static);
+      ball.body.setTransform(game.launchPosition, 0);
+      for (var frame = 0; frame < 49; frame++) {
         game.stepEngine();
       }
       placeBall(game, Vector2(14, 28), Vector2(0, 8));
       game.stepEngine();
-      expect(ball.body.linearVelocity.x, lessThan(0));
+      expect(current.splashDirection, 1);
+      ball.body.setType(BodyType.static);
+      ball.body.setTransform(game.launchPosition, 0);
+      for (var frame = 0; frame < 6; frame++) {
+        game.stepEngine();
+      }
+      expect(current.surgeStrength, greaterThan(0.5));
+      expect(current.splashDirection, 1);
+
+      // After 3 seconds the flow reverses cleanly and stays bounded.
+      for (var frame = 0; frame < 15; frame++) {
+        game.stepEngine();
+      }
+      placeBall(game, Vector2(14, 28), Vector2(0, 8));
+      game.stepEngine();
+      expect(ball.body.linearVelocity.x, lessThan(-9));
+      expect(current.splashDirection, -1);
       expect(ball.body.linearVelocity.y, closeTo(8, 0.01));
-      expect(ball.body.linearVelocity.x.abs(), lessThan(12));
+      expect(
+        ball.body.linearVelocity.x.abs(),
+        lessThanOrEqualTo(AbyssCurrent.descendingMaxFlowSpeed + 0.01),
+      );
     },
   );
 

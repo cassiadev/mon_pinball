@@ -481,4 +481,69 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'world palettes separate neon magenta from abyss aqua while CTAs stay gold',
+    (tester) async {
+      final neonAccent = WorldVisualTheme.neon.accent;
+      final abyssAccent = WorldVisualTheme.abyss.accent;
+      final gardenAccent = WorldVisualTheme.garden.accent;
+      expect(neonAccent.r, greaterThan(neonAccent.g));
+      expect(neonAccent.b, greaterThan(neonAccent.g));
+      expect(abyssAccent.g, greaterThan(abyssAccent.r));
+      expect(gardenAccent.r, greaterThan(gardenAccent.b));
+
+      final progress = PinballProgress.memory();
+      for (var stage = 0; stage < 6; stage++) {
+        await progress.recordStageClear(
+          stageIndex: stage,
+          difficulty: PinballDifficulty.normal,
+          stars: 1,
+          score: 100000,
+        );
+      }
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(home: JourneyHome(progress: progress)),
+      );
+
+      for (final world in PinballWorld.values) {
+        await tester.ensureVisible(find.byKey(ValueKey('world-${world.name}')));
+        await tester.tap(find.byKey(ValueKey('world-${world.name}')));
+        await tester.pump();
+        final ink = tester.widget<Ink>(
+          find.descendant(
+            of: find.byKey(const ValueKey('journey-start')),
+            matching: find.byType(Ink),
+          ),
+        );
+        final decoration = ink.decoration! as BoxDecoration;
+        final gradient = decoration.gradient! as LinearGradient;
+        expect(gradient.colors, PinballStyle.ctaGradientColors);
+      }
+
+      // Launch Abyss and check the pause overlay primary CTA is also brand gold.
+      await tester.tap(find.byKey(const ValueKey('journey-start')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final game = tester
+          .widget<GameWidget<MonPinballGame>>(
+            find.byType(GameWidget<MonPinballGame>),
+          )
+          .game!;
+      await tester.runAsync(() => game.loaded);
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.tap(find.byTooltip('일시정지'));
+      await tester.pump();
+      final cta = tester.widget<FilledButton>(
+        find.byKey(const ValueKey('overlay-primary-cta')),
+      );
+      expect(
+        cta.style!.backgroundColor!.resolve({}),
+        PinballStyle.ctaPrimary,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

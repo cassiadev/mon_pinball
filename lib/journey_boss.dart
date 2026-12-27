@@ -143,11 +143,11 @@ class JourneyBoss extends Component with HasGameReference<MonPinballGame> {
         ..close();
       canvas.drawPath(
         fin,
-        _fill..color = const Color(0xFF162D47).withValues(alpha: fade * 0.95),
+        _fill..color = const Color(0xFF1D1234).withValues(alpha: fade * 0.95),
       );
       canvas.drawPath(
         fin,
-        _line..color = const Color(0xFFB59AEF).withValues(alpha: fade * 0.75),
+        _line..color = const Color(0xFFD68CFF).withValues(alpha: fade * 0.78),
       );
     }
   }
@@ -167,7 +167,7 @@ class JourneyBoss extends Component with HasGameReference<MonPinballGame> {
         canvas.drawPath(
           curve,
           _line
-            ..color = const Color(0xFF142B3C).withValues(alpha: fade)
+            ..color = const Color(0xFF0E292E).withValues(alpha: fade)
             ..strokeWidth = 0.32,
         );
         canvas.drawPath(
@@ -283,7 +283,7 @@ class JourneyBoss extends Component with HasGameReference<MonPinballGame> {
         canvas.drawPath(
           path,
           _line
-            ..color = const Color(0xFF173748).withValues(alpha: 0.8)
+            ..color = const Color(0xFF0E2E34).withValues(alpha: 0.8)
             ..strokeWidth = warning ? 0.22 : 0.48,
         );
         canvas.drawPath(

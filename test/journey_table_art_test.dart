@@ -42,7 +42,7 @@ void main() {
   }
 
   testWidgets(
-    'neon floor inlays keep symmetric cyan traces and re-bake when art loads',
+    'neon floor inlays keep symmetric magenta traces and re-bake when art loads',
     (tester) async {
       final game = await loadWorld(tester, PinballWorld.neon);
       final table = game.world.children.whereType<JourneyTable>().single;
@@ -60,22 +60,26 @@ void main() {
       );
       final data = bytes!.buffer.asUint8List();
 
-      int maxGreenMinusRed(double boardX, double boardY) {
+      int maxMagentaDelta(double boardX, double boardY) {
         final centerX = ((boardX + 0.3) / 28.6 * fallback.width).round();
         final y = ((boardY + 0.3) / 56.6 * fallback.height).round();
         var best = -255;
         for (var dx = -2; dx <= 2; dx++) {
           final offset = (y * fallback.width + centerX + dx) * 4;
-          final diff = data[offset + 1] - data[offset];
-          if (diff > best) best = diff;
+          final r = data[offset];
+          final g = data[offset + 1];
+          final b = data[offset + 2];
+          final delta = (r < b ? r : b) - g;
+          if (delta > best) best = delta;
         }
         return best;
       }
 
       // Both mirrored outer circuit traces (x = 14 +- 5.4, y = 21) must stay
-      // cyan (G > R), rather than leaking magenta onto the right side.
-      expect(maxGreenMinusRed(14 - 5.4, 21.0), greaterThan(8));
-      expect(maxGreenMinusRed(14 + 5.4, 21.0), greaterThan(8));
+      // magenta (both R and B clearly above G), without leaking amber onto the
+      // right side.
+      expect(maxMagentaDelta(14 - 5.4, 21.0), greaterThan(12));
+      expect(maxMagentaDelta(14 + 5.4, 21.0), greaterThan(12));
 
       // Once the backplate finishes loading, the fallback bake is replaced.
       await tester.runAsync(() => game.images.load(asset));

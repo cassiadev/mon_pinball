@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mon_pinball/main.dart';
 import 'package:mon_pinball/pinball_game.dart';
 import 'package:mon_pinball/pinball_progress.dart';
+import 'package:mon_pinball/pinball_style.dart';
 import 'package:mon_pinball/world_obstacles.dart';
 
 import 'support/pinball_test_harness.dart';
@@ -310,6 +311,175 @@ void main() {
       );
     }
   }
+
+  testWidgets(
+    'bumper, target, and slingshot scale punch peaks near 1.12 over 0.12s without altering fixtures',
+    (tester) async {
+      final game = await loadWorld(tester, PinballWorld.neon);
+      final bumper = game.world.children
+          .whereType<Bumper>()
+          .firstWhere((b) => b.missionId == 'jewel-left');
+      final target = game.world.children
+          .whereType<DropTarget>()
+          .firstWhere((t) => t.missionId == 'target-0');
+      final slingshot = game.world.children.whereType<Slingshot>().first;
+
+      final originalBumperRadius =
+          (bumper.body.fixtures.single.shape as CircleShape).radius;
+      expect(bumper.hitPunchScale, 1.0);
+      expect(target.hitPunchScale, 1.0);
+      expect(slingshot.hitPunchScale, 1.0);
+
+      // Strike the upper-left bumper.
+      placeBall(
+        game,
+        bumper.bumperCenter -
+            Vector2(0, bumper.radius + PinballBall.radius + 0.3),
+        Vector2(0, 20),
+      );
+      for (var frame = 0; frame < 6 && bumper.hitPunchScale == 1.0; frame++) {
+        game.stepEngine();
+      }
+      var peak = bumper.hitPunchScale;
+      for (var frame = 0; frame < 6; frame++) {
+        game.stepEngine();
+        if (bumper.hitPunchScale > peak) peak = bumper.hitPunchScale;
+      }
+      expect(peak, inInclusiveRange(1.09, 1.1201));
+      expect(
+        (bumper.body.fixtures.single.shape as CircleShape).radius,
+        originalBumperRadius,
+      );
+      for (var frame = 0; frame < 10; frame++) {
+        game.stepEngine();
+      }
+      expect(bumper.hitPunchScale, 1.0);
+
+      // Strike a lower target.
+      placeBall(game, target.position - Vector2(0, 1.3), Vector2(0, 20));
+      for (var frame = 0; frame < 6 && target.hitPunchScale == 1.0; frame++) {
+        game.stepEngine();
+      }
+      expect(target.hitPunchScale, greaterThan(1.02));
+      for (var frame = 0; frame < 12; frame++) {
+        game.stepEngine();
+      }
+      expect(target.hitPunchScale, 1.0);
+
+      // Strike the upper-left slingshot.
+      placeBall(game, Vector2(5.5, 19.2), Vector2(-6, 18));
+      for (
+        var frame = 0;
+        frame < 8 && slingshot.hitPunchScale == 1.0;
+        frame++
+      ) {
+        game.stepEngine();
+      }
+      expect(slingshot.hitPunchScale, greaterThan(1.02));
+      for (var frame = 0; frame < 12; frame++) {
+        game.stepEngine();
+      }
+      expect(slingshot.hitPunchScale, 1.0);
+
+      // Restart clears an active slingshot punch immediately.
+      placeBall(game, Vector2(5.5, 19.2), Vector2(-6, 18));
+      for (
+        var frame = 0;
+        frame < 8 && slingshot.hitPunchScale == 1.0;
+        frame++
+      ) {
+        game.stepEngine();
+      }
+      expect(slingshot.hitPunchScale, greaterThan(1.02));
+      game.restartGame();
+      expect(slingshot.hitPunchScale, 1.0);
+      expect(target.hitPunchScale, 1.0);
+    },
+  );
+
+  testWidgets(
+    'world hits emit theme-matched pulse rings and right lane gate stays inside the lane wall',
+    (tester) async {
+      // Garden keeps legacy hit colors unchanged.
+      expect(
+        selectBumperHitColor(
+          PinballWorld.garden,
+          BumperStyle.jewel,
+          PinballStyle.cyan,
+        ),
+        PinballStyle.cyan,
+      );
+      expect(
+        selectSlingshotHitColor(PinballWorld.garden, PinballStyle.cyan),
+        PinballStyle.cyan,
+      );
+      expect(selectTargetHitColor(PinballWorld.garden), PinballStyle.red);
+
+      final neonGame = await loadWorld(tester, PinballWorld.neon);
+      final rightGate = neonGame.world.children
+          .whereType<EncounterLaneGate>()
+          .singleWhere((gate) => gate.right);
+      // Right anchor metal cap (radius 0.44) and dark halo (radius 0.58) stay
+      // inside the plunger lane wall (x = 24.4) while the fixture stays 6 wide.
+      expect(
+        rightGate.position.x + rightGate.visualRightEnd + 0.58,
+        lessThanOrEqualTo(MonPinballGame.launchLane.left),
+      );
+      final fixtureBounds =
+          (rightGate.body.fixtures.single.shape as PolygonShape).vertices
+              .map((vertex) => vertex.x)
+              .toList();
+      expect(
+        fixtureBounds.reduce((a, b) => a > b ? a : b) -
+            fixtureBounds.reduce((a, b) => a < b ? a : b),
+        closeTo(6.0, 0.001),
+      );
+
+      // Hitting Neon's center jewel (cyan role in Garden) emits magenta, not cyan.
+      final centerJewel = neonGame.world.children
+          .whereType<Bumper>()
+          .singleWhere((b) => b.missionId == 'jewel-center');
+      placeBall(
+        neonGame,
+        centerJewel.bumperCenter -
+            Vector2(0, centerJewel.radius + PinballBall.radius + 0.3),
+        Vector2(0, 20),
+      );
+      for (var frame = 0; frame < 6; frame++) {
+        neonGame.stepEngine();
+        if (neonGame.world.children.whereType<PulseRing>().isNotEmpty) break;
+      }
+      final jewelPulse = neonGame.world.children.whereType<PulseRing>().last;
+      expect(
+        jewelPulse.color,
+        selectBumperHitColor(
+          PinballWorld.neon,
+          BumperStyle.jewel,
+          PinballStyle.cyan,
+        ),
+      );
+      expect(jewelPulse.color.r, greaterThan(jewelPulse.color.g));
+
+      // Hitting Neon's lower target emits neon amber instead of Garden pink.
+      final target = neonGame.world.children
+          .whereType<DropTarget>()
+          .firstWhere((t) => t.missionId == 'target-0');
+      placeBall(neonGame, target.position - Vector2(0, 1.3), Vector2(0, 20));
+      final beforeTargetPulses = neonGame.world.children
+          .whereType<PulseRing>()
+          .length;
+      for (var frame = 0; frame < 6; frame++) {
+        neonGame.stepEngine();
+        if (neonGame.world.children.whereType<PulseRing>().length >
+            beforeTargetPulses) {
+          break;
+        }
+      }
+      final targetPulse = neonGame.world.children.whereType<PulseRing>().last;
+      expect(targetPulse.color, selectTargetHitColor(PinballWorld.neon));
+      expect(targetPulse.color, isNot(PinballStyle.red));
+    },
+  );
 }
 
 Future<MonPinballGame> loadWorld(

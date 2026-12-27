@@ -19,8 +19,8 @@ class JourneyTable extends Component with HasGameReference<MonPinballGame> {
   static const _board = MoonlitTable.board;
   static final _playfield = MoonlitTable.playfield;
   static final _bakedBounds = _board.inflate(0.3);
-  static const _magenta = Color(0xFFE77CE6);
-  static const _brass = Color(0xFFC8AC6E);
+  static const _amber = Color(0xFFFFA63D);
+  static const _bronze = Color(0xFFD6B06B);
   final _blit = Paint()..filterQuality = FilterQuality.low;
   final _motion = Paint()..style = PaintingStyle.stroke;
   ui.Image? _baked;
@@ -124,16 +124,16 @@ class JourneyTable extends Component with HasGameReference<MonPinballGame> {
             radius: 0.95,
             colors: neon
                 ? const [
-                    Color(0xA6070D22),
-                    Color(0x6E070D22),
-                    Color(0x18070D22),
+                    Color(0xCC090616),
+                    Color(0x8C090616),
+                    Color(0x1A090616),
                   ]
                 : const [
-                    Color(0xA605121F),
-                    Color(0x6E05121F),
-                    Color(0x1805121F),
+                    Color(0xCC031419),
+                    Color(0x8C031419),
+                    Color(0x1A031419),
                   ],
-            stops: const [0, 0.62, 1],
+            stops: const [0, 0.58, 1],
           ).createShader(_board),
       );
     } else {
@@ -145,14 +145,14 @@ class JourneyTable extends Component with HasGameReference<MonPinballGame> {
             const Offset(25, 56),
             neon
                 ? const [
-                    Color(0xFF09152A),
-                    Color(0xFF1A1330),
-                    Color(0xFF070C1B),
+                    Color(0xFF140B24),
+                    Color(0xFF211033),
+                    Color(0xFF0A0716),
                   ]
                 : const [
-                    Color(0xFF092A36),
-                    Color(0xFF081F2B),
-                    Color(0xFF06121F),
+                    Color(0xFF072B2E),
+                    Color(0xFF061E24),
+                    Color(0xFF031015),
                   ],
             const [0, 0.52, 1],
           ),
@@ -194,9 +194,9 @@ class JourneyTable extends Component with HasGameReference<MonPinballGame> {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.045
       ..strokeJoin = StrokeJoin.round
-      ..color = accent.withValues(alpha: 0.16);
+      ..color = accent.withValues(alpha: 0.17);
     for (final side in [-1.0, 1.0]) {
-      line.color = accent.withValues(alpha: 0.16);
+      line.color = accent.withValues(alpha: 0.17);
       canvas.save();
       canvas.translate(14, 0);
       canvas.scale(side, 1);
@@ -221,7 +221,7 @@ class JourneyTable extends Component with HasGameReference<MonPinballGame> {
             ..moveTo(8.9, y)
             ..lineTo(8.35, y + 0.55)
             ..lineTo(8.9, y + 1.1),
-          line..color = _magenta.withValues(alpha: 0.24),
+          line..color = _amber.withValues(alpha: 0.24),
         );
       }
       canvas.restore();
@@ -231,7 +231,7 @@ class JourneyTable extends Component with HasGameReference<MonPinballGame> {
     canvas.drawCircle(
       const Offset(14, 28.8),
       4.35,
-      Paint()..color = const Color(0x40040B1A),
+      Paint()..color = const Color(0x5C060310),
     );
     line
       ..color = accent.withValues(alpha: 0.24)
@@ -240,7 +240,7 @@ class JourneyTable extends Component with HasGameReference<MonPinballGame> {
     canvas.drawCircle(
       const Offset(14, 28.8),
       4.5,
-      line..color = _brass.withValues(alpha: 0.24),
+      line..color = _amber.withValues(alpha: 0.26),
     );
     for (var i = 0; i < 12; i++) {
       final a = i * math.pi / 6;
@@ -250,7 +250,7 @@ class JourneyTable extends Component with HasGameReference<MonPinballGame> {
         line..color = accent.withValues(alpha: 0.28),
       );
     }
-    _drawDiamond(canvas, const Offset(14, 23.6), 0.26, _brass);
+    _drawDiamond(canvas, const Offset(14, 23.6), 0.26, _amber);
     _drawDiamond(canvas, const Offset(14, 34.0), 0.26, accent);
   }
 
@@ -258,7 +258,7 @@ class JourneyTable extends Component with HasGameReference<MonPinballGame> {
     final line = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.045
-      ..color = _brass.withValues(alpha: 0.18);
+      ..color = _bronze.withValues(alpha: 0.18);
 
     // Carved sunken stone channels grounding the two reciprocating sluices.
     for (final x in [6.5, 21.0]) {
@@ -269,13 +269,13 @@ class JourneyTable extends Component with HasGameReference<MonPinballGame> {
       );
       canvas.drawRRect(
         RRect.fromRectAndRadius(track, const Radius.circular(0.45)),
-        Paint()..color = const Color(0x7803121C),
+        Paint()..color = const Color(0x8C021216),
       );
       canvas.drawRRect(
         RRect.fromRectAndRadius(track, const Radius.circular(0.45)),
         line
           ..strokeWidth = 0.07
-          ..color = _brass.withValues(alpha: 0.42),
+          ..color = _bronze.withValues(alpha: 0.42),
       );
       canvas.drawLine(
         Offset(x - 0.85, 29),
@@ -285,18 +285,23 @@ class JourneyTable extends Component with HasGameReference<MonPinballGame> {
           ..color = accent.withValues(alpha: 0.25),
       );
       for (final y in [25.0, 33.0]) {
-        _drawDiamond(canvas, Offset(x, y), 0.28, _brass.withValues(alpha: 0.72));
+        _drawDiamond(
+          canvas,
+          Offset(x, y),
+          0.28,
+          _bronze.withValues(alpha: 0.72),
+        );
       }
     }
 
     // Subtle astrolabe arcs framing the central current corridor.
     line
       ..strokeWidth = 0.04
-      ..color = accent.withValues(alpha: 0.13);
+      ..color = accent.withValues(alpha: 0.12);
     for (final r in [3.2, 4.4]) {
       canvas.drawCircle(const Offset(14, 29), r, line);
     }
-    _drawDiamond(canvas, const Offset(14, 24.4), 0.24, _brass);
+    _drawDiamond(canvas, const Offset(14, 24.4), 0.24, _bronze);
     _drawDiamond(canvas, const Offset(14, 33.6), 0.24, accent);
   }
 
@@ -330,18 +335,33 @@ class JourneyObjectives extends Component
     with HasGameReference<MonPinballGame> {
   JourneyObjectives() : super(priority: 42);
 
+  static const _targetAngles = [0.42, 0.25, -0.25, -0.42];
+  double _time = 0;
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    _time += dt;
+  }
+
   @override
   void render(Canvas canvas) {
     if (game.configuration == null) return;
     final theme = WorldVisualTheme.of(game.currentWorld);
     final accent = theme.accent;
+    final breath = 0.5 + 0.5 * math.sin(_time * 3.4);
+    final pulseColor = Color.lerp(
+      PinballStyle.gold,
+      Colors.white,
+      0.28 + breath * 0.52,
+    )!;
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.12;
     for (final id in const ['jewel-left', 'jewel-right', 'jewel-center']) {
+      final at = game.findMissionHitPosition(id);
+      final offset = Offset(at.x, at.y);
       if (game.isMissionHitLit(id)) {
-        final at = game.findMissionHitPosition(id);
-        final offset = Offset(at.x, at.y);
         canvas.drawCircle(
           offset,
           2.68,
@@ -356,29 +376,42 @@ class JourneyObjectives extends Component
             ..color = accent
             ..strokeWidth = 0.1,
         );
+      } else if (game.isActiveObjectiveTarget(id)) {
+        _drawJewelObjectivePulse(canvas, offset, pulseColor, breath);
       }
     }
+    // Clip lower target cues to the playfield interior left of the plunger
+    // lane wall (x = 24.4) so target-3 never bleeds across the glowing rail.
+    canvas.save();
+    canvas.clipRect(const Rect.fromLTRB(1.2, 34, 24.22, 46));
     for (var index = 0; index < 4; index++) {
       final id = 'target-$index';
+      final at = game.findMissionHitPosition(id);
+      final offset = Offset(at.x, at.y);
+      final angle = _targetAngles[index];
       if (game.isMissionHitLit(id)) {
-        final at = game.findMissionHitPosition(id);
-        final offset = Offset(at.x, at.y);
-        canvas.drawCircle(
-          offset,
-          2.05,
+        canvas.save();
+        canvas.translate(offset.dx, offset.dy);
+        canvas.rotate(angle);
+        const litRect = Rect.fromLTRB(-1.7, -0.74, 1.7, 0.74);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(litRect, const Radius.circular(0.26)),
           paint
-            ..color = accent.withValues(alpha: 0.35)
-            ..strokeWidth = 0.18,
+            ..color = accent.withValues(alpha: 0.34)
+            ..strokeWidth = 0.2,
         );
-        canvas.drawCircle(
-          offset,
-          1.9,
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(litRect, const Radius.circular(0.26)),
           paint
             ..color = accent
             ..strokeWidth = 0.1,
         );
+        canvas.restore();
+      } else if (game.isActiveObjectiveTarget(id)) {
+        _drawTargetObjectivePulse(canvas, offset, angle, pulseColor, breath);
       }
     }
+    canvas.restore();
     if (!game.isGateMission) return;
     final active = game.gateArmed;
     final color = active ? accent : accent.withValues(alpha: 0.3);
@@ -390,6 +423,98 @@ class JourneyObjectives extends Component
       color,
       size: 0.65,
     );
+  }
+
+  void _drawJewelObjectivePulse(
+    Canvas canvas,
+    Offset center,
+    Color color,
+    double breath,
+  ) {
+    final radius = 2.56 + breath * 0.22;
+    canvas.drawCircle(
+      center,
+      radius,
+      PinballStyle.createStrokePaint(
+        color.withValues(alpha: 0.18 + breath * 0.22),
+        0.26,
+      ),
+    );
+    final backing = PinballStyle.createStrokePaint(
+      const Color(0xB8030714),
+      0.24,
+      cap: StrokeCap.round,
+    );
+    final bracket = PinballStyle.createStrokePaint(
+      color.withValues(alpha: 0.72 + breath * 0.28),
+      0.12,
+      cap: StrokeCap.round,
+    );
+    for (var i = 0; i < 4; i++) {
+      final start = i * math.pi / 2 + 0.32;
+      final arcRect = Rect.fromCircle(center: center, radius: radius);
+      canvas.drawArc(arcRect, start, math.pi / 2 - 0.64, false, backing);
+      canvas.drawArc(arcRect, start, math.pi / 2 - 0.64, false, bracket);
+      final glintAngle = math.pi / 4 + i * math.pi / 2;
+      final glint =
+          center +
+          Offset(math.cos(glintAngle), math.sin(glintAngle)) * (radius + 0.08);
+      _drawDiamond(
+        canvas,
+        glint,
+        0.16 + breath * 0.07,
+        Colors.white.withValues(alpha: 0.72 + breath * 0.28),
+      );
+    }
+  }
+
+  void _drawTargetObjectivePulse(
+    Canvas canvas,
+    Offset center,
+    double angle,
+    Color color,
+    double breath,
+  ) {
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(angle);
+    final hw = 1.7 + breath * 0.1;
+    final hh = 0.74 + breath * 0.08;
+    final rect = Rect.fromLTRB(-hw, -hh, hw, hh);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(0.28)),
+      PinballStyle.createStrokePaint(
+        color.withValues(alpha: 0.18 + breath * 0.24),
+        0.22,
+      ),
+    );
+    final bracket = PinballStyle.createStrokePaint(
+      color.withValues(alpha: 0.68 + breath * 0.3),
+      0.11,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    );
+    const armX = 0.56;
+    const armY = 0.36;
+    for (final sx in const [-1.0, 1.0]) {
+      for (final sy in const [-1.0, 1.0]) {
+        final corner = Offset(sx * hw, sy * hh);
+        canvas.drawPath(
+          Path()
+            ..moveTo(corner.dx - sx * armX, corner.dy)
+            ..lineTo(corner.dx, corner.dy)
+            ..lineTo(corner.dx, corner.dy - sy * armY),
+          bracket,
+        );
+        _drawDiamond(
+          canvas,
+          corner,
+          0.12 + breath * 0.05,
+          Colors.white.withValues(alpha: 0.65 + breath * 0.35),
+        );
+      }
+    }
+    canvas.restore();
   }
 
   void _drawGatePortal(
