@@ -305,6 +305,133 @@ class AbyssSluice extends BodyComponent<MonPinballGame> {
   }
 }
 
+(Color, Color, Color) _selectWorldBumperPalette(
+  PinballWorld world,
+  BumperStyle style,
+  Color? roleColor,
+) => world == PinballWorld.neon
+    ? switch (style) {
+        BumperStyle.post => (
+          const Color(0xFFFFB84D),
+          const Color(0xFFC4641C),
+          const Color(0xFFFFE59A),
+        ),
+        BumperStyle.moon => (
+          const Color(0xFFFF68CE),
+          const Color(0xFF9E2578),
+          const Color(0xFFFFD88A),
+        ),
+        BumperStyle.jewel =>
+          roleColor == PinballStyle.yellow
+              ? (
+                  const Color(0xFFFFB84D),
+                  const Color(0xFFC4641C),
+                  const Color(0xFFFFE59A),
+                )
+              : roleColor == PinballStyle.red
+              ? (
+                  const Color(0xFFFF5AC8),
+                  const Color(0xFFA8237D),
+                  const Color(0xFFFFC4EE),
+                )
+              : (
+                  const Color(0xFFE978FF),
+                  const Color(0xFF832BA8),
+                  const Color(0xFFF4D0FF),
+                ),
+      }
+    : switch (style) {
+        BumperStyle.moon => (
+          const Color(0xFFFFD46B),
+          const Color(0xFFA36E24),
+          const Color(0xFFFFF0C2),
+        ),
+        BumperStyle.post => (
+          const Color(0xFFFFD46B),
+          const Color(0xFFA36E24),
+          const Color(0xFFFFF0C2),
+        ),
+        BumperStyle.jewel =>
+          roleColor == PinballStyle.yellow
+              ? (
+                  const Color(0xFFFFD46B),
+                  const Color(0xFFA36E24),
+                  const Color(0xFFFFF0C2),
+                )
+              : roleColor == PinballStyle.red
+              ? (
+                  const Color(0xFFFF7664),
+                  const Color(0xFFA83E35),
+                  const Color(0xFFFFC9BE),
+                )
+              : (
+                  const Color(0xFFFFA55E),
+                  const Color(0xFF9C5129),
+                  const Color(0xFFFFDFB8),
+                ),
+      };
+
+(Color, Color, Color) _selectWorldSlingshotPalette(
+  PinballWorld world,
+  Color? roleColor,
+) => world == PinballWorld.neon
+    ? (roleColor == PinballStyle.yellow
+          ? (
+              const Color(0xFFDE7F26),
+              const Color(0xFFFFDA7A),
+              const Color(0xFFFF63CB),
+            )
+          : roleColor == PinballStyle.red
+          ? (
+              const Color(0xFFDB3D98),
+              const Color(0xFFFFA3E4),
+              const Color(0xFFFFC059),
+            )
+          : (
+              const Color(0xFFB83CC8),
+              const Color(0xFFF6A3FF),
+              const Color(0xFFFFB84D),
+            ))
+    : (roleColor == PinballStyle.yellow
+          ? (
+              const Color(0xFFC98A2E),
+              const Color(0xFFFFE699),
+              const Color(0xFFFF7B68),
+            )
+          : roleColor == PinballStyle.red
+          ? (
+              const Color(0xFFCF4F43),
+              const Color(0xFFFFBEB3),
+              const Color(0xFFFFE08A),
+            )
+          : (
+              const Color(0xFFC86C42),
+              const Color(0xFFFFD59E),
+              const Color(0xFF5CF2E0),
+            ));
+
+/// Returns the impact pulse color matching the bumper's rendered world palette.
+Color selectBumperHitColor(
+  PinballWorld world,
+  BumperStyle style,
+  Color roleColor,
+) => world == PinballWorld.garden
+    ? roleColor
+    : _selectWorldBumperPalette(world, style, roleColor).$1;
+
+/// Returns the impact pulse color matching the slingshot's rendered palette.
+Color selectSlingshotHitColor(PinballWorld world, Color roleColor) =>
+    world == PinballWorld.garden
+    ? roleColor
+    : _selectWorldSlingshotPalette(world, roleColor).$2;
+
+/// Returns the impact pulse color matching the drop target's rendered palette.
+Color selectTargetHitColor(PinballWorld world) => switch (world) {
+  PinballWorld.garden => PinballStyle.red,
+  PinballWorld.neon => const Color(0xFFFFB84D),
+  PinballWorld.abyss => const Color(0xFFFF8875),
+};
+
 /// Circular trim follows the same silhouette as the existing circle fixture.
 void drawWorldBumper(
   Canvas canvas,
@@ -319,67 +446,11 @@ void drawWorldBumper(
   final bounds = Rect.fromCircle(center: Offset.zero, radius: radius);
 
   // Warm high-saturation obstacle accents separated from cool dark floor art.
-  final (accent, innerColor, coreRim) = neon
-      ? switch (style) {
-          BumperStyle.post => (
-            const Color(0xFFFFB84D),
-            const Color(0xFFC4641C),
-            const Color(0xFFFFE59A),
-          ),
-          BumperStyle.moon => (
-            const Color(0xFFFF68CE),
-            const Color(0xFF9E2578),
-            const Color(0xFFFFD88A),
-          ),
-          BumperStyle.jewel =>
-            roleColor == PinballStyle.yellow
-                ? (
-                    const Color(0xFFFFB84D),
-                    const Color(0xFFC4641C),
-                    const Color(0xFFFFE59A),
-                  )
-                : roleColor == PinballStyle.red
-                ? (
-                    const Color(0xFFFF5AC8),
-                    const Color(0xFFA8237D),
-                    const Color(0xFFFFC4EE),
-                  )
-                : (
-                    const Color(0xFFE978FF),
-                    const Color(0xFF832BA8),
-                    const Color(0xFFF4D0FF),
-                  ),
-        }
-      : switch (style) {
-          BumperStyle.moon => (
-            const Color(0xFFFFD46B),
-            const Color(0xFFA36E24),
-            const Color(0xFFFFF0C2),
-          ),
-          BumperStyle.post => (
-            const Color(0xFFFFD46B),
-            const Color(0xFFA36E24),
-            const Color(0xFFFFF0C2),
-          ),
-          BumperStyle.jewel =>
-            roleColor == PinballStyle.yellow
-                ? (
-                    const Color(0xFFFFD46B),
-                    const Color(0xFFA36E24),
-                    const Color(0xFFFFF0C2),
-                  )
-                : roleColor == PinballStyle.red
-                ? (
-                    const Color(0xFFFF7664),
-                    const Color(0xFFA83E35),
-                    const Color(0xFFFFC9BE),
-                  )
-                : (
-                    const Color(0xFFFFA55E),
-                    const Color(0xFF9C5129),
-                    const Color(0xFFFFDFB8),
-                  ),
-        };
+  final (accent, innerColor, coreRim) = _selectWorldBumperPalette(
+    world,
+    style,
+    roleColor,
+  );
 
   // Dark silhouette halo separates the bumper from background geometric lines.
   canvas.drawCircle(
@@ -517,41 +588,10 @@ void drawWorldSlingshot(
       .toList();
   final innerFace = Path()..addPolygon(inset, true);
 
-  final (faceColor, accent, nodeColor) = neon
-      ? (roleColor == PinballStyle.yellow
-            ? (
-                const Color(0xFFDE7F26),
-                const Color(0xFFFFDA7A),
-                const Color(0xFFFF63CB),
-              )
-            : roleColor == PinballStyle.red
-            ? (
-                const Color(0xFFDB3D98),
-                const Color(0xFFFFA3E4),
-                const Color(0xFFFFC059),
-              )
-            : (
-                const Color(0xFFB83CC8),
-                const Color(0xFFF6A3FF),
-                const Color(0xFFFFB84D),
-              ))
-      : (roleColor == PinballStyle.yellow
-            ? (
-                const Color(0xFFC98A2E),
-                const Color(0xFFFFE699),
-                const Color(0xFFFF7B68),
-              )
-            : roleColor == PinballStyle.red
-            ? (
-                const Color(0xFFCF4F43),
-                const Color(0xFFFFBEB3),
-                const Color(0xFFFFE08A),
-              )
-            : (
-                const Color(0xFFC86C42),
-                const Color(0xFFFFD59E),
-                const Color(0xFF5CF2E0),
-              ));
+  final (faceColor, accent, nodeColor) = _selectWorldSlingshotPalette(
+    world,
+    roleColor,
+  );
 
   // Dark silhouette halo separates the slingshot cleanly from floor rails.
   canvas.drawPath(

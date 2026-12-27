@@ -380,6 +380,10 @@ class JourneyObjectives extends Component
         _drawJewelObjectivePulse(canvas, offset, pulseColor, breath);
       }
     }
+    // Clip lower target cues to the playfield interior left of the plunger
+    // lane wall (x = 24.4) so target-3 never bleeds across the glowing rail.
+    canvas.save();
+    canvas.clipRect(const Rect.fromLTRB(1.2, 34, 24.22, 46));
     for (var index = 0; index < 4; index++) {
       final id = 'target-$index';
       final at = game.findMissionHitPosition(id);
@@ -389,15 +393,15 @@ class JourneyObjectives extends Component
         canvas.save();
         canvas.translate(offset.dx, offset.dy);
         canvas.rotate(angle);
-        const litRect = Rect.fromLTRB(-1.76, -0.8, 1.76, 0.8);
+        const litRect = Rect.fromLTRB(-1.7, -0.74, 1.7, 0.74);
         canvas.drawRRect(
-          RRect.fromRectAndRadius(litRect, const Radius.circular(0.28)),
+          RRect.fromRectAndRadius(litRect, const Radius.circular(0.26)),
           paint
             ..color = accent.withValues(alpha: 0.34)
             ..strokeWidth = 0.2,
         );
         canvas.drawRRect(
-          RRect.fromRectAndRadius(litRect, const Radius.circular(0.28)),
+          RRect.fromRectAndRadius(litRect, const Radius.circular(0.26)),
           paint
             ..color = accent
             ..strokeWidth = 0.1,
@@ -407,6 +411,7 @@ class JourneyObjectives extends Component
         _drawTargetObjectivePulse(canvas, offset, angle, pulseColor, breath);
       }
     }
+    canvas.restore();
     if (!game.isGateMission) return;
     final active = game.gateArmed;
     final color = active ? accent : accent.withValues(alpha: 0.3);
@@ -484,8 +489,8 @@ class JourneyObjectives extends Component
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.rotate(angle);
-    final hw = 1.78 + breath * 0.14;
-    final hh = 0.8 + breath * 0.1;
+    final hw = 1.7 + breath * 0.1;
+    final hh = 0.74 + breath * 0.08;
     final rect = Rect.fromLTRB(-hw, -hh, hw, hh);
     canvas.drawRRect(
       RRect.fromRectAndRadius(rect, const Radius.circular(0.28)),

@@ -347,7 +347,6 @@ class NeonBoostRail extends Component with HasGameReference<MonPinballGame> {
   static final start = Vector2(21.5, 36.2);
   static final end = Vector2(19.1, 32.6);
   static final _direction = (end - start)..normalize();
-  static final _length = start.distanceTo(end);
   static final _angle = math.atan2(_direction.y, _direction.x);
   static const _region = Rect.fromLTRB(-0.3, -0.75, 4.63, 0.75);
   bool _inside = false;
@@ -474,12 +473,15 @@ class NeonBoostRail extends Component with HasGameReference<MonPinballGame> {
         theme.createMetalPaint(_region)..strokeWidth = 0.15,
       );
     }
-    // Four fixed chevrons lit sequentially in a forward chase pulse.
+    // Four fixed chevrons centered symmetrically between the end metal bars
+    // (`x = -0.065` .. `4.395`) and lit sequentially in a forward chase pulse.
     const chevronCount = 4;
-    final step = (_length - 0.6) / (chevronCount - 1);
+    const firstX = 0.65;
+    const lastX = 3.8;
+    const step = (lastX - firstX) / (chevronCount - 1);
     final phase = (_elapsed * 5.2) % chevronCount;
     for (var i = 0; i < chevronCount; i++) {
-      final x = 0.45 + i * step;
+      final x = firstX + i * step;
       final dist = (phase - i + chevronCount) % chevronCount;
       final wave = dist < 1.35 ? (1 - dist / 1.35) : 0.0;
       final lit = math.max(_flash, 0.25 + wave * 0.75);
@@ -560,8 +562,12 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
           end: _direction > 0 ? Alignment.centerRight : Alignment.centerLeft,
           colors: warning
               ? [
-                  Color(0x28FFD45C).withValues(alpha: 0.16 + warningBlink * 0.12),
-                  Color(0x52FFB833).withValues(alpha: 0.24 + warningBlink * 0.26),
+                  const Color(
+                    0xFFFFD45C,
+                  ).withValues(alpha: 0.16 + warningBlink * 0.12),
+                  const Color(
+                    0xFFFFB833,
+                  ).withValues(alpha: 0.24 + warningBlink * 0.26),
                 ]
               : const [Color(0x20105C68), Color(0x4832D6CA)],
         ).createShader(region),
@@ -602,6 +608,12 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;
+    final arrowCoreStroke = Paint()
+      ..color = ribbonCoreColor
+      ..strokeWidth = 0.11
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
 
     canvas.save();
     canvas.clipRRect(frame.deflate(0.08));
@@ -635,9 +647,8 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
           ..lineTo(x + _direction * 0.24, y)
           ..lineTo(x - _direction * 0.34, y + 0.26);
         canvas.drawPath(arrow, glowStroke);
-        canvas.drawPath(arrow, coreStroke..strokeWidth = 0.11);
+        canvas.drawPath(arrow, arrowCoreStroke);
       }
-      coreStroke.strokeWidth = warning ? 0.105 : 0.088;
     }
     canvas.restore();
 
