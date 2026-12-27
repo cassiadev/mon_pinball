@@ -354,6 +354,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
         art.first,
         shouldRender: () =>
             configuration == null || currentWorld == PinballWorld.garden,
+        enhancedVignette: configuration != null,
       ),
     );
     if (configuration != null) world.add(JourneyTable());
@@ -1981,8 +1982,8 @@ class Flipper extends BodyComponent<MonPinballGame> {
     final theme = WorldVisualTheme.of(world);
     final bladeColor = switch (world) {
       PinballWorld.garden => PinballStyle.cyan,
-      PinballWorld.neon => const Color(0xFF42C8E8),
-      PinballWorld.abyss => const Color(0xFF3EAFA8),
+      PinballWorld.neon => const Color(0xFFE958C6),
+      PinballWorld.abyss => const Color(0xFF39C7B9),
     };
     canvas.drawPath(
       shape.shift(const Offset(0, 0.16)),
@@ -2035,7 +2036,7 @@ class Flipper extends BodyComponent<MonPinballGame> {
       canvas.drawCircle(
         Offset.zero,
         0.48,
-        Paint()..color = const Color(0xFF0A1D33),
+        Paint()..color = const Color(0xFF1F0D2E),
       );
       final hex = Path();
       for (var i = 0; i < 6; i++) {
@@ -2062,7 +2063,7 @@ class Flipper extends BodyComponent<MonPinballGame> {
       canvas.drawCircle(
         Offset.zero,
         0.48,
-        Paint()..color = const Color(0xFF0A2430),
+        Paint()..color = const Color(0xFF072429),
       );
       canvas.drawCircle(
         Offset.zero,

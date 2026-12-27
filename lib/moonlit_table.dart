@@ -10,7 +10,11 @@ import 'pinball_style.dart';
 
 /// Static garden art contains no collision objects: physics stays independent.
 class MoonlitTable extends Component {
-  MoonlitTable(this.garden, {this.shouldRender}) : super(priority: -100);
+  MoonlitTable(
+    this.garden, {
+    this.shouldRender,
+    this.enhancedVignette = false,
+  }) : super(priority: -100);
 
   static const double centerX = 14;
   static const moonCenter = Offset(centerX, 36.8);
@@ -24,6 +28,7 @@ class MoonlitTable extends Component {
 
   final ui.Image garden;
   final bool Function()? shouldRender;
+  final bool enhancedVignette;
 
   /// The static art, pre-rendered at screen resolution. Redrawing the garden
   /// plate, shading, guides and frame from scratch every frame cost several
@@ -99,11 +104,21 @@ class MoonlitTable extends Component {
     canvas.drawRect(
       board,
       Paint()
-        ..shader = const RadialGradient(
-          center: Alignment(0, -0.15),
+        ..shader = RadialGradient(
+          center: const Alignment(0, -0.15),
           radius: 0.95,
-          colors: [Color(0xA6070D26), Color(0x70070D26), Color(0x18070D26)],
-          stops: [0, 0.62, 1],
+          colors: enhancedVignette
+              ? const [
+                  Color(0xC805091E),
+                  Color(0x8805091E),
+                  Color(0x1A05091E),
+                ]
+              : const [
+                  Color(0xA6070D26),
+                  Color(0x70070D26),
+                  Color(0x18070D26),
+                ],
+          stops: enhancedVignette ? const [0, 0.58, 1] : const [0, 0.62, 1],
         ).createShader(board),
     );
     _drawGuides(canvas);
