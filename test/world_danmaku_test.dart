@@ -925,6 +925,87 @@ void main() {
       }
     });
 
+    test('shield break still plays boss Spell Break starburst when zero bullets are live', () {
+      final controller = WorldDanmakuController()
+        ..configure(
+          world: PinballWorld.neon,
+          difficulty: PinballDifficulty.normal,
+          bossStage: true,
+          stageStep: 2,
+        );
+      final boss = BossEncounter()
+        ..configure(
+          shieldHits: 3,
+          exposureSeconds: 5,
+          attackInterval: 9,
+          pattern: BossPattern.neon,
+        )
+        ..start();
+      expect(controller.bullets, isEmpty);
+
+      for (var hit = 0; hit < boss.requiredShieldHits; hit++) {
+        boss.chargeShield();
+      }
+      controller.updateDanmaku(
+        dt: 1 / 60,
+        ballActive: true,
+        ballFrom: null,
+        ball: null,
+        boss: boss,
+      );
+      expect(controller.spellBreakFlash, closeTo(1.0, 1e-6));
+      expect(controller.spellBreakDefeated, isFalse);
+      expect(controller.sparks.where((s) => s.isStar), hasLength(12));
+    });
+
+    testWidgets(
+      'arcade boss defeat triggers defeated Spell Break once without double-firing on the next frame',
+      (tester) async {
+        final game = await loadWorld(
+          tester,
+          PinballWorld.garden,
+          configuration: const RunConfiguration(
+            mode: PinballMode.arcade,
+            world: PinballWorld.garden,
+            difficulty: PinballDifficulty.normal,
+          ),
+        );
+        game.releaseLauncher();
+        for (var hit = 0; hit < game.boss.requiredShieldHits; hit++) {
+          game.boss.chargeShield();
+        }
+        // Wear boss down until one weak-point strike remains.
+        while (game.boss.health > game.boss.hitDamage) {
+          game.boss.takeHit(
+            game.boss.position,
+            game.boss.position + Vector2(5, 0),
+          );
+          game.boss.takeHit(
+            game.boss.position + Vector2(5, 0),
+            game.boss.position + Vector2(6, 0),
+          );
+        }
+        // Let any exposure-break flash decay before delivering the finishing blow.
+        for (var frame = 0; frame < 40; frame++) {
+          game.stepEngine();
+        }
+        expect(game.danmaku.spellBreakFlash, 0);
+
+        placeBall(game, game.boss.position + Vector2(4, 0), Vector2(-120, 0));
+        for (var frame = 0; frame < 6 && !game.boss.defeated; frame++) {
+          game.stepEngine();
+        }
+        expect(game.boss.defeated, isTrue);
+        expect(game.danmaku.spellBreakDefeated, isTrue);
+        expect(game.danmaku.spellBreakFlash, closeTo(1.0, 1e-6));
+
+        // Next frame must decay the flash instead of double-triggering Spell Break.
+        final flashAtDefeat = game.danmaku.spellBreakFlash;
+        game.stepEngine();
+        expect(game.danmaku.spellBreakFlash, lessThan(flashAtDefeat));
+      },
+    );
+
     test('entering boss attack phase fires a signature barrage across all three worlds', () {
       for (final (world, pattern) in const [
         (PinballWorld.garden, BossPattern.garden),

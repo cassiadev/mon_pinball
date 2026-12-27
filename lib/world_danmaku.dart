@@ -392,7 +392,7 @@ class WorldDanmakuController {
     bool defeated = false,
     Vector2? origin,
   }) {
-    if (_bullets.isEmpty && _pendingEggs.isEmpty && !defeated) return;
+    if (!isEnabled) return;
     if (defeated) {
       _wasBossDefeated = true;
     }
