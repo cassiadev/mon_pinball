@@ -248,31 +248,85 @@ Future<void> main() async {
         greaterThanOrEqualTo(AbyssCurrent.plungeDragThreshold),
       );
 
-      // Upward shots keep their vertical lift intact while bending sideways.
+      // Fast upward boss-aiming shots (|v| > 32) keep their vertical lift and
+      // stay on the controllable ascending carry profile without jumping to the
+      // descending impulse.
       ball.body.setType(BodyType.static);
       ball.body.setTransform(game.launchPosition, 0);
       for (var frame = 0; frame < 20; frame++) {
         game.stepEngine();
       }
-      placeBall(game, Vector2(14, 30.5), Vector2(0, -24));
+      placeBall(game, Vector2(14, 30.5), Vector2(0, -40));
       game.stepEngine();
-      expect(ball.body.linearVelocity.y, closeTo(-24, 0.01));
+      expect(ball.body.linearVelocity.y, closeTo(-40, 0.01));
       expect(ball.body.linearVelocity.x, greaterThan(4));
+      expect(
+        ball.body.linearVelocity.x,
+        lessThan(AbyssCurrent.descendingEntryImpulse),
+      );
+
+      // Visual border grazing (within half a ball radius of the water frame)
+      // and swept fast corner crossings still catch the current.
+      ball.body.setType(BodyType.static);
+      ball.body.setTransform(game.launchPosition, 0);
+      for (var frame = 0; frame < 20; frame++) {
+        game.stepEngine();
+      }
+      placeBall(game, Vector2(9.8, 28), Vector2(0, 10));
+      game.stepEngine();
+      expect(ball.body.linearVelocity.x, greaterThan(9));
+      expect(current.surgeStrength, 1);
+
+      ball.body.setType(BodyType.static);
+      ball.body.setTransform(game.launchPosition, 0);
+      for (var frame = 0; frame < 20; frame++) {
+        game.stepEngine();
+      }
+      // Starts outside hitRegion's right edge and ends above its top edge,
+      // clipping the top-right corner in one step and deflecting rightward.
+      placeBall(game, Vector2(18.55, 26.5), Vector2(-40, -40));
+      game.stepEngine();
+      expect(
+        AbyssCurrent.hitRegion.contains(
+          Offset(ball.position.x, ball.position.y),
+        ),
+        isFalse,
+      );
+      expect(ball.body.linearVelocity.x, greaterThan(-36));
+      expect(current.surgeStrength, 1);
 
       // A ball already faster than maxFlowSpeed in the same direction is not braked.
       placeBall(game, Vector2(14, 28), Vector2(32, 8));
       game.stepEngine();
       expect(ball.body.linearVelocity.x, closeTo(32, 0.01));
 
-      // After 3 seconds the flow reverses cleanly and stays bounded.
+      // Wake keeps its original splash direction while fading across the 3.0s
+      // reversal (128 frames elapsed so far; advance to ~2.95s, splash, then
+      // cross 3.0s).
       ball.body.setType(BodyType.static);
       ball.body.setTransform(game.launchPosition, 0);
-      for (var frame = 0; frame < 150; frame++) {
+      for (var frame = 0; frame < 49; frame++) {
+        game.stepEngine();
+      }
+      placeBall(game, Vector2(14, 28), Vector2(0, 8));
+      game.stepEngine();
+      expect(current.splashDirection, 1);
+      ball.body.setType(BodyType.static);
+      ball.body.setTransform(game.launchPosition, 0);
+      for (var frame = 0; frame < 6; frame++) {
+        game.stepEngine();
+      }
+      expect(current.surgeStrength, greaterThan(0.5));
+      expect(current.splashDirection, 1);
+
+      // After 3 seconds the flow reverses cleanly and stays bounded.
+      for (var frame = 0; frame < 15; frame++) {
         game.stepEngine();
       }
       placeBall(game, Vector2(14, 28), Vector2(0, 8));
       game.stepEngine();
       expect(ball.body.linearVelocity.x, lessThan(-9));
+      expect(current.splashDirection, -1);
       expect(ball.body.linearVelocity.y, closeTo(8, 0.01));
       expect(
         ball.body.linearVelocity.x.abs(),

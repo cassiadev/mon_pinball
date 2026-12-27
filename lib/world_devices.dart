@@ -521,6 +521,11 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
   AbyssCurrent() : super(priority: 2);
 
   static const region = Rect.fromLTRB(10, 26.5, 18, 31.5);
+
+  /// Swept contact box expanded by half a ball radius so balls visually grazing
+  /// the water border catch the current without infringing on the side sluices.
+  static final hitRegion = region.inflate(PinballBall.radius * 0.5);
+
   static const double ascendingMaxFlowSpeed = 20.0;
   static const double descendingMaxFlowSpeed = 28.0;
   static const double ascendingAcceleration = 54.0;
@@ -536,6 +541,7 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
   double _surge = 0;
   bool _ballInside = false;
   Offset? _splashPos;
+  double _splashDirection = 1;
 
   bool get isActive =>
       game.currentWorld == PinballWorld.abyss && game.usesSecondaryWorldDevice;
@@ -544,11 +550,15 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
   @visibleForTesting
   double get surgeStrength => _surge;
 
+  @visibleForTesting
+  double get splashDirection => _splashDirection;
+
   void resetBallState() {
     _ballInside = false;
     _entryCooldown = 0;
     _surge = 0;
     _splashPos = null;
+    _splashDirection = 1;
   }
 
   void selectLayout() {
@@ -565,8 +575,8 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
       _ballInside = false;
       return;
     }
-    final inside = _crossesRegion(from, ball.position, region);
-    if (!inside) {
+    final crossed = _crossesRegion(from, ball.position, hitRegion);
+    if (!crossed) {
       _ballInside = false;
       return;
     }
@@ -576,20 +586,19 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
       _entryCooldown = 0.25;
     }
 
-    // Descending or fast-ricocheting balls spend far less time inside the
-    // channel than gravity-slowed upward shots, so they receive stronger
-    // horizontal carry and high-speed downward plunge drag while upward
-    // boss-aiming shots keep their crisp, controllable bend.
-    final descending = velocity.y > 0;
-    final fastCross = velocity.length > 32;
-    final strongCarry = descending || fastCross;
-    final maxSpeed = strongCarry
-        ? descendingMaxFlowSpeed
-        : ascendingMaxFlowSpeed;
-    final accel = strongCarry ? descendingAcceleration : ascendingAcceleration;
-    final entryImpulse = strongCarry
-        ? descendingEntryImpulse
-        : ascendingEntryImpulse;
+    // Smoothly blend between controllable upward boss-aiming carry (vy <= -6)
+    // and full downward/lateral carry (vy >= 2) so strong flipper shots upward
+    // stay predictable with no cliff at an arbitrary speed threshold.
+    final carryWeight = ((velocity.y + 6) / 8).clamp(0.0, 1.0);
+    final maxSpeed =
+        ascendingMaxFlowSpeed +
+        (descendingMaxFlowSpeed - ascendingMaxFlowSpeed) * carryWeight;
+    final accel =
+        ascendingAcceleration +
+        (descendingAcceleration - ascendingAcceleration) * carryWeight;
+    final entryImpulse =
+        ascendingEntryImpulse +
+        (descendingEntryImpulse - ascendingEntryImpulse) * carryWeight;
 
     // Push horizontal velocity toward the bounded flow without braking a ball
     // already moving faster in the current's direction.
@@ -621,8 +630,11 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
         nextVy,
       );
     }
-    _ballInside = true;
+    _ballInside = hitRegion.contains(
+      Offset(ball.position.x, ball.position.y),
+    );
     _surge = 1;
+    _splashDirection = _direction;
     _splashPos = Offset(
       ball.position.x.clamp(region.left + 0.3, region.right - 0.3),
       ball.position.y.clamp(region.top + 0.3, region.bottom - 0.3),
@@ -751,7 +763,7 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
       }
     }
     if (_surge > 0 && _splashPos != null) {
-      _drawCurrentWake(canvas, _splashPos!, ribbonCoreColor);
+      _drawCurrentWake(canvas, _splashPos!, _splashDirection, ribbonCoreColor);
     }
     canvas.restore();
 
@@ -774,8 +786,14 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
     );
   }
 
-  void _drawCurrentWake(Canvas canvas, Offset origin, Color color) {
+  void _drawCurrentWake(
+    Canvas canvas,
+    Offset origin,
+    double direction,
+    Color color,
+  ) {
     final spread = 1 - _surge;
+    final shimmer = math.sin(_elapsed * 16) * 0.08 * _surge;
     final wakePaint = Paint()
       ..color = Colors.white.withValues(alpha: (_surge * 0.88).clamp(0, 1))
       ..style = PaintingStyle.stroke
@@ -789,22 +807,22 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     for (var i = 0; i < 2; i++) {
-      final reach = 0.85 + i * 0.62 + spread * 1.1;
-      final halfSpan = 0.42 + i * 0.16 + spread * 0.25;
-      final tipX = origin.dx + _direction * reach;
+      final reach = 1.15 + i * 0.58 + spread * 1.1 + shimmer;
+      final halfSpan = 0.44 + i * 0.15 + spread * 0.24;
+      final tipX = origin.dx + direction * reach;
       final chevron = Path()
-        ..moveTo(tipX - _direction * 0.42, origin.dy - halfSpan)
+        ..moveTo(tipX - direction * 0.38, origin.dy - halfSpan)
         ..lineTo(tipX, origin.dy)
-        ..lineTo(tipX - _direction * 0.42, origin.dy + halfSpan);
+        ..lineTo(tipX - direction * 0.38, origin.dy + halfSpan);
       canvas.drawPath(chevron, haloPaint);
       canvas.drawPath(chevron, wakePaint);
     }
     final dropletPaint = Paint()
       ..color = Colors.white.withValues(alpha: (_surge * 0.85).clamp(0, 1));
-    for (final offset in const [(1.2, -0.48), (1.7, 0.04), (1.35, 0.5)]) {
+    for (final offset in const [(1.35, -0.48), (1.85, 0.04), (1.5, 0.5)]) {
       canvas.drawCircle(
         Offset(
-          origin.dx + _direction * (offset.$1 + spread * 1.3),
+          origin.dx + direction * (offset.$1 + spread * 1.25 + shimmer),
           origin.dy + offset.$2 * (1 + spread * 0.6),
         ),
         0.1,
