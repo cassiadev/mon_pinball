@@ -575,6 +575,13 @@ class _JourneyHomeState extends State<JourneyHome> {
     final accent = _difficulty == PinballDifficulty.lunatic
         ? const Color(0xFFD65CFF)
         : theme.accent;
+    final hazardTag = !_difficulty.hasDanmaku
+        ? _difficulty.danmakuLabel
+        : switch (_world) {
+            PinballWorld.garden => '${_difficulty.danmakuLabel} · 동심원 꽃잎',
+            PinballWorld.neon => '${_difficulty.danmakuLabel} · 투명탄·드론',
+            PinballWorld.abyss => '${_difficulty.danmakuLabel} · 대조류·알 산란',
+          };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
@@ -597,7 +604,7 @@ class _JourneyHomeState extends State<JourneyHome> {
           Expanded(
             child: Text(
               '공 ${_difficulty.balls}개 · 방패 ${_difficulty.shieldHits + _world.shieldBonus}회 · '
-              '약점 노출 $exposure초 · ${_difficulty.danmakuLabel}',
+              '약점 노출 $exposure초 · $hazardTag',
               key: const ValueKey('journey-difficulty-summary'),
               style: const TextStyle(
                 fontSize: 11.5,

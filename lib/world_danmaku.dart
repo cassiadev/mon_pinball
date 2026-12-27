@@ -1,0 +1,2105 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flame/components.dart';
+import 'package:flame_forge2d/flame_forge2d.dart';
+import 'package:flutter/painting.dart';
+
+import 'boss_encounter.dart';
+import 'pinball_game.dart';
+import 'pinball_progress.dart';
+import 'pinball_style.dart';
+
+enum DanmakuBulletKind { gardenPetal, gardenOrb, neonDecoy, abyssEgg }
+
+enum NeonDroneState { patrol, intercept, harass, stunned }
+
+class DanmakuBullet {
+  DanmakuBullet({
+    required this.kind,
+    required this.x,
+    required this.y,
+    required this.vx,
+    required this.vy,
+    required this.angle,
+    required this.radius,
+    required this.maxAge,
+    this.angularCurve = 0,
+    this.radialPulse = 0,
+    this.wobblePhase = 0,
+    this.palette = 0,
+  });
+
+  final DanmakuBulletKind kind;
+  double x;
+  double y;
+  double vx;
+  double vy;
+  double angle;
+  final double radius;
+  final double maxAge;
+  final double angularCurve;
+  final double radialPulse;
+  final double wobblePhase;
+  final int palette;
+  double age = 0;
+  bool grazed = false;
+  double grazeFlash = 0;
+}
+
+class NeonSentinelDrone {
+  NeonSentinelDrone({
+    required this.id,
+    required this.x,
+    required this.y,
+    required this.anchorX,
+    required this.anchorY,
+    required this.orbitPhase,
+  });
+
+  static const double radius = 1.02;
+  static const double minX = 3.8;
+  static const double maxX = 21.2;
+  static const double minY = 15.5;
+  static const double maxY = 39.2;
+
+  final int id;
+  double x;
+  double y;
+  double vx = 0;
+  double vy = 0;
+  double anchorX;
+  double anchorY;
+  double orbitPhase;
+  double lookAngle = math.pi / 2;
+  NeonDroneState state = NeonDroneState.patrol;
+  double stateTimer = 0;
+  double fireCooldown = 1.6;
+  double stunRemaining = 0;
+  double hitCooldown = 0;
+  double flash = 0;
+}
+
+class AbyssTidalBand {
+  AbyssTidalBand({
+    required this.region,
+    required this.direction,
+    required this.period,
+    required this.maxAscendingSpeed,
+    required this.maxDescendingSpeed,
+    required this.accelerationScale,
+    required this.intensity,
+    required this.isUpper,
+  });
+
+  final Rect region;
+  double direction;
+  final double period;
+  final double maxAscendingSpeed;
+  final double maxDescendingSpeed;
+  final double accelerationScale;
+  double intensity;
+  final bool isUpper;
+  bool warning = false;
+  double cycleRemaining = 1;
+  double surgeFlash = 0;
+  Offset? splashPosition;
+  double splashDirection = 1;
+
+  bool get isActive => intensity > 0.05;
+  Rect get hitRegion => region.inflate(PinballBall.radius * 0.5);
+}
+
+class DanmakuSpark {
+  DanmakuSpark({
+    required this.x,
+    required this.y,
+    required this.vx,
+    required this.vy,
+    required this.color,
+    required this.radius,
+    required this.maxAge,
+    this.isRing = false,
+  });
+
+  double x;
+  double y;
+  double vx;
+  double vy;
+  final Color color;
+  final double radius;
+  final double maxAge;
+  final bool isRing;
+  double age = 0;
+}
+
+class _PendingEggSpawn {
+  _PendingEggSpawn({
+    required this.delay,
+    required this.originX,
+    required this.originY,
+    required this.driftX,
+    required this.palette,
+  });
+
+  double delay;
+  final double originX;
+  final double originY;
+  final double driftX;
+  final int palette;
+}
+
+/// Deterministic three-world danmaku, autonomous drone, and abyssal tide engine.
+///
+/// Easy difficulty (`danmakuTier == 0`) stays completely inactive so baseline
+/// gameplay and balance remain untouched. On Normal, Hard, and Lunatic:
+/// - Moonlit Garden blooms Touhou-style concentric petal and moon-orb rings.
+/// - Neon City rains translucent pinball-lookalike holo-decoys and dispatches
+///   autonomous patrolling/intercepting sentinel drones.
+/// - Abyss Ruins expands massive full-width currents (up to twin counter-flows)
+///   and spawns clutches of translucent fish eggs that drift with the tide.
+class WorldDanmakuController {
+  static const int maxGardenBullets = 260;
+  static const int maxNeonBullets = 96;
+  static const int maxAbyssBullets = 120;
+  static const int maxSparks = 96;
+  static const double _whiteGrazeRadius = 1.65;
+  static const double _eggPopPadding = 0.38;
+  static const double _plungeDragThreshold = 18.0;
+  static const double _plungeDragRate = 4.0;
+  static const double _entryPlungeDamping = 0.3;
+
+  static const _neonVirtualBumpers = [
+    (8.6, 13.6, 2.2),
+    (19.2, 15.6, 2.2),
+    (14.0, 20.5, 2.2),
+    (9.0, 24.4, 1.25),
+    (19.0, 24.4, 1.25),
+    (14.0, 36.8, 2.5),
+  ];
+
+  static const _abyssVirtualBumpers = [
+    (8.2, 15.0, 2.2),
+    (19.8, 15.0, 2.2),
+    (14.0, 22.2, 2.2),
+    (10.5, 36.8, 2.0),
+  ];
+
+  PinballWorld _world = PinballWorld.garden;
+  PinballDifficulty _difficulty = PinballDifficulty.easy;
+  bool _bossStage = false;
+  int _stageStep = 0;
+
+  double _elapsed = 0;
+  double _waveCooldown = 0.65;
+  int _waveIndex = 0;
+  int _rngState = 0x5A17C3E9;
+  int _grazeCount = 0;
+  int _dronesHitCount = 0;
+  bool _wasBossExposed = false;
+  bool _wasBossDefeated = false;
+  double _magicCircleAlpha = 0;
+  Vector2 _lastEmitterOrigin = Vector2(14, 10.5);
+
+  final List<DanmakuBullet> _bullets = [];
+  final List<NeonSentinelDrone> _drones = [];
+  final List<AbyssTidalBand> _tidalBands = [];
+  final List<DanmakuSpark> _sparks = [];
+  final List<_PendingEggSpawn> _pendingEggs = [];
+
+  PinballWorld get world => _world;
+  PinballDifficulty get difficulty => _difficulty;
+  bool get isEnabled => _difficulty.hasDanmaku;
+  double get elapsed => _elapsed;
+  double get magicCircleAlpha => _magicCircleAlpha;
+  Vector2 get emitterOrigin => _lastEmitterOrigin.clone();
+  int get grazeCount => _grazeCount;
+  int get dronesHitCount => _dronesHitCount;
+  List<DanmakuBullet> get bullets => List.unmodifiable(_bullets);
+  List<NeonSentinelDrone> get drones => List.unmodifiable(_drones);
+  List<AbyssTidalBand> get tidalBands => List.unmodifiable(_tidalBands);
+  List<DanmakuSpark> get sparks => List.unmodifiable(_sparks);
+
+  /// True while an expanded full-width abyssal current actively carries the
+  /// central band, so the base box current yields instead of double-pushing.
+  bool get hasExpandedAbyssCurrent =>
+      isEnabled &&
+      _world == PinballWorld.abyss &&
+      _tidalBands.any((band) => !band.isUpper && band.intensity > 0.35);
+
+  void configure({
+    required PinballWorld world,
+    required PinballDifficulty difficulty,
+    required bool bossStage,
+    required int stageStep,
+  }) {
+    _world = world;
+    _difficulty = difficulty;
+    _bossStage = bossStage;
+    _stageStep = stageStep.clamp(0, 2);
+    resetDanmaku();
+  }
+
+  void resetDanmaku() {
+    _elapsed = 0;
+    _waveCooldown = _world == PinballWorld.garden ? 0.55 : 0.7;
+    _waveIndex = 0;
+    _rngState =
+        0x5A17C3E9 ^
+        (_world.index * 0x1F3D5B79) ^
+        (_difficulty.index * 0x09E3779B) ^
+        (_stageStep * 0x45D9F3B);
+    if (_rngState == 0) _rngState = 0x5A17C3E9;
+    _grazeCount = 0;
+    _dronesHitCount = 0;
+    _wasBossExposed = false;
+    _wasBossDefeated = false;
+    _magicCircleAlpha = 0;
+    _lastEmitterOrigin = Vector2(14, _bossStage ? 8.6 : 10.5);
+    _bullets.clear();
+    _drones.clear();
+    _tidalBands.clear();
+    _sparks.clear();
+    _pendingEggs.clear();
+    if (!isEnabled) return;
+    if (_world == PinballWorld.neon) {
+      _initializeNeonDrones();
+    } else if (_world == PinballWorld.abyss) {
+      _initializeAbyssTidalBands();
+    }
+  }
+
+  /// Clears live projectiles when the ball drains or returns to the plunger.
+  void clearForBallReset() {
+    _bullets.clear();
+    _pendingEggs.clear();
+    _sparks.clear();
+    _magicCircleAlpha = 0;
+    _waveCooldown = _world == PinballWorld.garden ? 0.65 : 0.8;
+    _wasBossExposed = false;
+    for (final band in _tidalBands) {
+      band.surgeFlash = 0;
+      band.splashPosition = null;
+      if (_difficulty == PinballDifficulty.normal ||
+          (_difficulty == PinballDifficulty.hard && band.isUpper)) {
+        band.intensity = 0;
+      }
+    }
+    if (_world == PinballWorld.neon && isEnabled) {
+      _initializeNeonDrones();
+    }
+  }
+
+  /// Shatters all live bullets into celebratory burst sparks (Touhou Spell Break).
+  void triggerSpellBreak({Color? accent}) {
+    if (_bullets.isEmpty && _pendingEggs.isEmpty) return;
+    final stride = math.max(1, (_bullets.length / 36).ceil());
+    for (var i = 0; i < _bullets.length; i += stride) {
+      final b = _bullets[i];
+      final angle = _nextUnit() * math.pi * 2;
+      final speed = 3.5 + _nextUnit() * 6.5;
+      _addSpark(
+        DanmakuSpark(
+          x: b.x,
+          y: b.y,
+          vx: math.cos(angle) * speed,
+          vy: math.sin(angle) * speed,
+          color: accent ?? _selectBulletSparkColor(b),
+          radius: 0.24 + _nextUnit() * 0.22,
+          maxAge: 0.45 + _nextUnit() * 0.2,
+        ),
+      );
+    }
+    _addSpark(
+      DanmakuSpark(
+        x: _lastEmitterOrigin.x,
+        y: _lastEmitterOrigin.y,
+        vx: 0,
+        vy: 0,
+        color: accent ?? PinballStyle.gold,
+        radius: 5.5,
+        maxAge: 0.42,
+        isRing: true,
+      ),
+    );
+    _bullets.clear();
+    _pendingEggs.clear();
+    _waveCooldown = math.max(_waveCooldown, 0.9);
+  }
+
+  void updateDanmaku({
+    required double dt,
+    required bool ballActive,
+    required Vector2? ballFrom,
+    required PinballBall? ball,
+    required BossEncounter boss,
+    void Function(Vector2 at, int points, String label)? onDroneHit,
+  }) {
+    if (!isEnabled || !dt.isFinite || dt <= 0) return;
+    final step = math.min(dt, 0.05);
+
+    _updateSparks(step);
+    if (!ballActive) {
+      _magicCircleAlpha = math.max(0, _magicCircleAlpha - step * 2.5);
+      return;
+    }
+
+    _elapsed += step;
+    final bossExposed =
+        _bossStage && boss.visible && boss.shieldState == BossShieldState.exposed;
+    final bossDefeated = _bossStage && boss.visible && boss.defeated;
+    if ((bossExposed && !_wasBossExposed) ||
+        (bossDefeated && !_wasBossDefeated)) {
+      triggerSpellBreak(accent: WorldVisualTheme.of(_world).accent);
+    }
+    _wasBossExposed = bossExposed;
+    _wasBossDefeated = bossDefeated;
+
+    final phase = _bossStage && boss.visible
+        ? boss.phase
+        : (_stageStep >= 1 ? 2 : 1);
+    final emitter = _bossStage && boss.visible
+        ? boss.position
+        : Vector2(14 + math.sin(_elapsed * 0.45) * 1.4, 10.5);
+    _lastEmitterOrigin = emitter;
+
+    final canSpawn = !bossExposed && !bossDefeated;
+    final targetCircle =
+        _world == PinballWorld.garden && canSpawn ? 1.0 : 0.0;
+    _magicCircleAlpha += (targetCircle - _magicCircleAlpha) *
+        math.min(1.0, step * 4.2);
+
+    if (_world == PinballWorld.abyss) {
+      _updateAbyssTidalBands(step, ballFrom, ball);
+      _updatePendingEggs(step);
+    }
+
+    if (canSpawn) {
+      _waveCooldown -= step;
+      if (_waveCooldown <= 0) {
+        _spawnWorldWave(emitter, phase);
+      }
+    }
+
+    if (_world == PinballWorld.neon) {
+      _updateNeonDrones(
+        dt: step,
+        ballFrom: ballFrom,
+        ball: ball,
+        canFire: canSpawn,
+        phase: phase,
+        onDroneHit: onDroneHit,
+      );
+    }
+
+    _updateBullets(step, ball);
+  }
+
+  void _initializeNeonDrones() {
+    _drones.clear();
+    final count = switch (_difficulty.danmakuTier) {
+      1 => 1,
+      2 => 2,
+      _ => 3,
+    };
+    const anchors = [
+      (14.0, 22.4),
+      (7.4, 31.4),
+      (20.2, 31.4),
+    ];
+    for (var i = 0; i < count; i++) {
+      final (ax, ay) = anchors[i];
+      _drones.add(
+        NeonSentinelDrone(
+          id: i,
+          x: ax,
+          y: ay,
+          anchorX: ax,
+          anchorY: ay,
+          orbitPhase: i * math.pi * 2 / count,
+        )..fireCooldown = 2.0 + i * 0.9,
+      );
+    }
+  }
+
+  void _initializeAbyssTidalBands() {
+    _tidalBands.clear();
+    switch (_difficulty.danmakuTier) {
+      case 1:
+        // Normal: periodic giant full-width swell centered over mid-field.
+        _tidalBands.add(
+          AbyssTidalBand(
+            region: const Rect.fromLTRB(1.4, 24.5, 24.1, 34.0),
+            direction: 1,
+            period: 3.0,
+            maxAscendingSpeed: 21.0,
+            maxDescendingSpeed: 29.0,
+            accelerationScale: 1.05,
+            intensity: 0,
+            isUpper: false,
+          ),
+        );
+      case 2:
+        // Hard: permanent full-width giant current + periodic upper counter-flow.
+        _tidalBands.add(
+          AbyssTidalBand(
+            region: const Rect.fromLTRB(1.4, 23.0, 24.1, 35.5),
+            direction: 1,
+            period: 2.4,
+            maxAscendingSpeed: 25.0,
+            maxDescendingSpeed: 35.5,
+            accelerationScale: 1.28,
+            intensity: 1.0,
+            isUpper: false,
+          ),
+        );
+        _tidalBands.add(
+          AbyssTidalBand(
+            region: const Rect.fromLTRB(1.4, 14.5, 24.1, 22.2),
+            direction: -1,
+            period: 2.4,
+            maxAscendingSpeed: 22.0,
+            maxDescendingSpeed: 31.0,
+            accelerationScale: 1.15,
+            intensity: 0,
+            isUpper: true,
+          ),
+        );
+      default:
+        // Lunatic: permanent twin full-width counter-flowing giant currents.
+        _tidalBands.add(
+          AbyssTidalBand(
+            region: const Rect.fromLTRB(1.4, 14.5, 24.1, 25.2),
+            direction: -1,
+            period: 2.0,
+            maxAscendingSpeed: 28.0,
+            maxDescendingSpeed: 39.5,
+            accelerationScale: 1.42,
+            intensity: 1.0,
+            isUpper: true,
+          ),
+        );
+        _tidalBands.add(
+          AbyssTidalBand(
+            region: const Rect.fromLTRB(1.4, 28.8, 24.1, 40.2),
+            direction: 1,
+            period: 2.0,
+            maxAscendingSpeed: 29.0,
+            maxDescendingSpeed: 40.5,
+            accelerationScale: 1.45,
+            intensity: 1.0,
+            isUpper: false,
+          ),
+        );
+    }
+  }
+
+  void _spawnWorldWave(Vector2 origin, int phase) {
+    _waveIndex++;
+    switch (_world) {
+      case PinballWorld.garden:
+        _spawnGardenConcentricWave(origin, phase);
+      case PinballWorld.neon:
+        _spawnNeonDecoyWave(origin, phase);
+      case PinballWorld.abyss:
+        _spawnAbyssEggClutchWave(origin, phase);
+    }
+  }
+
+  void _spawnGardenConcentricWave(Vector2 origin, int phase) {
+    final tier = _difficulty.danmakuTier;
+    final stageSlowdown = _bossStage ? 1.0 : 1.38;
+    final phaseSpeedup = phase == 3 ? 0.78 : phase == 2 ? 0.9 : 1.0;
+
+    if (tier == 1) {
+      // Normal: clean blooming concentric petal ring; phase 2+ adds gentle dual ring.
+      final count = 11 + phase * 2;
+      final baseAngle = _waveIndex * 0.27;
+      _emitGardenRing(
+        origin: origin,
+        count: count,
+        speed: 4.8 + phase * 0.35,
+        startAngle: baseAngle,
+        angularCurve: (_waveIndex.isEven ? 1 : -1) * 0.14,
+        palette: _waveIndex % 3,
+        kind: DanmakuBulletKind.gardenPetal,
+      );
+      if (phase >= 2 && _bossStage) {
+        _emitGardenRing(
+          origin: origin,
+          count: count - 2,
+          speed: 3.4,
+          startAngle: baseAngle + math.pi / count,
+          angularCurve: (_waveIndex.isEven ? -1 : 1) * 0.18,
+          palette: (_waveIndex + 2) % 3,
+          kind: DanmakuBulletKind.gardenPetal,
+        );
+      }
+      _waveCooldown = 2.55 * stageSlowdown * phaseSpeedup;
+      return;
+    }
+
+    if (tier == 2) {
+      // Hard: Touhou double counter-rotating concentric rings + wave modulation.
+      final count = 16 + phase * 2;
+      final baseAngle = _waveIndex * 0.34;
+      _emitGardenRing(
+        origin: origin,
+        count: count,
+        speed: 6.2,
+        startAngle: baseAngle,
+        angularCurve: 0.28,
+        radialPulse: 0.22,
+        palette: _waveIndex % 2,
+        kind: DanmakuBulletKind.gardenPetal,
+      );
+      _emitGardenRing(
+        origin: origin,
+        count: count,
+        speed: 4.5,
+        startAngle: baseAngle + math.pi / count,
+        angularCurve: -0.28,
+        radialPulse: 0.18,
+        palette: (_waveIndex + 1) % 3,
+        kind: DanmakuBulletKind.gardenPetal,
+      );
+      if (phase >= 2) {
+        _emitGardenRing(
+          origin: origin,
+          count: 10 + phase * 2,
+          speed: 3.2,
+          startAngle: -baseAngle * 0.5,
+          angularCurve: 0.08,
+          palette: 0,
+          kind: DanmakuBulletKind.gardenOrb,
+        );
+      }
+      _waveCooldown = 1.55 * stageSlowdown * phaseSpeedup;
+      return;
+    }
+
+    // Lunatic: Imperishable Night kaleidoscope — 3 nested concentric rings + satellites.
+    final baseAngle = _waveIndex * 0.23;
+    final spinSign = _waveIndex.isEven ? 1.0 : -1.0;
+    _emitGardenRing(
+      origin: origin,
+      count: 22 + phase * 2,
+      speed: 7.4,
+      startAngle: baseAngle,
+      angularCurve: spinSign * 0.36,
+      radialPulse: 0.26,
+      palette: _waveIndex % 2,
+      kind: DanmakuBulletKind.gardenPetal,
+    );
+    _emitGardenRing(
+      origin: origin,
+      count: 18 + phase * 2,
+      speed: 5.3,
+      startAngle: baseAngle + 0.16,
+      angularCurve: -spinSign * 0.34,
+      radialPulse: 0.22,
+      palette: (_waveIndex + 1) % 3,
+      kind: DanmakuBulletKind.gardenPetal,
+    );
+    _emitGardenRing(
+      origin: origin,
+      count: 14,
+      speed: 3.7,
+      startAngle: -baseAngle * 0.8,
+      angularCurve: spinSign * 0.18,
+      palette: _waveIndex % 2,
+      kind: DanmakuBulletKind.gardenOrb,
+    );
+    if (phase >= 2 && _waveIndex.isEven) {
+      for (final side in const [-1.0, 1.0]) {
+        final lantern = Vector2(
+          (origin.x + side * 5.4).clamp(4.2, 22.5),
+          origin.y + 1.9,
+        );
+        _emitGardenRing(
+          origin: lantern,
+          count: 10,
+          speed: 4.9,
+          startAngle: baseAngle * side,
+          angularCurve: -side * 0.24,
+          palette: 2,
+          kind: DanmakuBulletKind.gardenPetal,
+        );
+      }
+    }
+    _waveCooldown = 0.78 * stageSlowdown * phaseSpeedup;
+  }
+
+  void _emitGardenRing({
+    required Vector2 origin,
+    required int count,
+    required double speed,
+    required double startAngle,
+    required double angularCurve,
+    required int palette,
+    required DanmakuBulletKind kind,
+    double radialPulse = 0,
+  }) {
+    final stepAngle = math.pi * 2 / count;
+    final radius = kind == DanmakuBulletKind.gardenOrb ? 0.34 : 0.48;
+    final maxAge = kind == DanmakuBulletKind.gardenOrb ? 8.5 : 9.0;
+    for (var i = 0; i < count; i++) {
+      if (_bullets.length >= maxGardenBullets) {
+        _bullets.removeAt(0);
+      }
+      final theta = startAngle + i * stepAngle;
+      final vx = math.cos(theta) * speed;
+      final vy = math.sin(theta) * speed;
+      _bullets.add(
+        DanmakuBullet(
+          kind: kind,
+          x: origin.x + math.cos(theta) * 0.9,
+          y: origin.y + math.sin(theta) * 0.9,
+          vx: vx,
+          vy: vy,
+          angle: theta,
+          radius: radius,
+          maxAge: maxAge,
+          angularCurve: angularCurve,
+          radialPulse: radialPulse,
+          palette: palette,
+        ),
+      );
+    }
+  }
+
+  void _spawnNeonDecoyWave(Vector2 origin, int phase) {
+    final tier = _difficulty.danmakuTier;
+    final stageSlowdown = _bossStage ? 1.0 : 1.35;
+    final cap = switch (tier) {
+      1 => _bossStage ? 18 : 12,
+      2 => _bossStage ? 44 : 30,
+      _ => _bossStage ? 92 : 64,
+    };
+    final burstCount = switch (tier) {
+      1 => 2 + (phase >= 2 ? 1 : 0),
+      2 => 4 + phase,
+      _ => 7 + phase * 2,
+    };
+
+    for (var i = 0; i < burstCount; i++) {
+      if (_bullets.length >= math.min(cap, maxNeonBullets)) {
+        _bullets.removeAt(0);
+      }
+      final spread = burstCount <= 1 ? 0.0 : (i / (burstCount - 1) - 0.5) * 2;
+      final spawnX = (origin.x + spread * 6.8 + (_nextUnit() - 0.5) * 2.4)
+          .clamp(2.8, 22.8);
+      final spawnY = (origin.y + 1.4 + _nextUnit() * 1.8).clamp(5.0, 16.0);
+      final vx = spread * (7.5 + tier * 2.2) + (_nextUnit() - 0.5) * 9.0;
+      final vy = 3.5 + _nextUnit() * (6.0 + tier * 2.5);
+      _bullets.add(
+        DanmakuBullet(
+          kind: DanmakuBulletKind.neonDecoy,
+          x: spawnX,
+          y: spawnY,
+          vx: vx,
+          vy: vy,
+          angle: math.atan2(vy, vx),
+          radius: 0.63 + _nextUnit() * 0.07,
+          maxAge: 7.5,
+          wobblePhase: _nextUnit() * math.pi * 2,
+          palette: (_waveIndex + i) % 3,
+        ),
+      );
+    }
+
+    _waveCooldown = switch (tier) {
+      1 => 1.75 * stageSlowdown,
+      2 => 1.05 * stageSlowdown,
+      _ => 0.58 * stageSlowdown,
+    };
+  }
+
+  void _spawnAbyssEggClutchWave(Vector2 origin, int phase) {
+    final tier = _difficulty.danmakuTier;
+    final stageSlowdown = _bossStage ? 1.0 : 1.32;
+    final clutchSize = switch (tier) {
+      1 => 5 + phase,
+      2 => 10 + phase * 2,
+      _ => 16 + phase * 3,
+    };
+    final ventCount = tier == 1 ? 1 : 2;
+    for (var vent = 0; vent < ventCount; vent++) {
+      final side = ventCount == 1
+          ? (_waveIndex.isEven ? -1.0 : 1.0)
+          : (vent == 0 ? -1.0 : 1.0);
+      final ventX = (origin.x + side * (4.4 + _nextUnit() * 2.6)).clamp(
+        3.2,
+        22.2,
+      );
+      final ventY = (origin.y + 2.4 + _nextUnit() * 1.6).clamp(7.0, 15.0);
+      final perVent = (clutchSize / ventCount).ceil();
+      for (var i = 0; i < perVent; i++) {
+        _pendingEggs.add(
+          _PendingEggSpawn(
+            delay: i * 0.055 + _nextUnit() * 0.03,
+            originX: ventX + (_nextUnit() - 0.5) * 1.4,
+            originY: ventY + (_nextUnit() - 0.5) * 0.7,
+            driftX: side * (1.2 + _nextUnit() * 3.0) + (_nextUnit() - 0.5) * 4,
+            palette: (_waveIndex + i + vent) % 3,
+          ),
+        );
+      }
+    }
+
+    _waveCooldown = switch (tier) {
+      1 => 3.1 * stageSlowdown,
+      2 => 1.95 * stageSlowdown,
+      _ => 1.12 * stageSlowdown,
+    };
+  }
+
+  void _updatePendingEggs(double dt) {
+    if (_pendingEggs.isEmpty) return;
+    final cap = switch (_difficulty.danmakuTier) {
+      1 => _bossStage ? 24 : 16,
+      2 => _bossStage ? 58 : 40,
+      _ => _bossStage ? 115 : 80,
+    };
+    for (var i = _pendingEggs.length - 1; i >= 0; i--) {
+      final pending = _pendingEggs[i];
+      pending.delay -= dt;
+      if (pending.delay > 0) continue;
+      _pendingEggs.removeAt(i);
+      if (_bullets.length >= math.min(cap, maxAbyssBullets)) {
+        _bullets.removeAt(0);
+      }
+      _bullets.add(
+        DanmakuBullet(
+          kind: DanmakuBulletKind.abyssEgg,
+          x: pending.originX.clamp(2.4, 23.0),
+          y: pending.originY,
+          vx: pending.driftX,
+          vy: 1.8 + _nextUnit() * 3.2,
+          angle: 0,
+          radius: 0.59 + _nextUnit() * 0.1,
+          maxAge: 9.0,
+          wobblePhase: _nextUnit() * math.pi * 2,
+          palette: pending.palette,
+        ),
+      );
+    }
+  }
+
+  void _updateNeonDrones({
+    required double dt,
+    required Vector2? ballFrom,
+    required PinballBall? ball,
+    required bool canFire,
+    required int phase,
+    void Function(Vector2 at, int points, String label)? onDroneHit,
+  }) {
+    final tier = _difficulty.danmakuTier;
+    final ballPos = ball?.position;
+    final ballVel = ball?.body.linearVelocity;
+    final cap = switch (tier) {
+      1 => 18,
+      2 => 44,
+      _ => 92,
+    };
+
+    for (final drone in _drones) {
+      drone.flash = math.max(0, drone.flash - dt * 3.5);
+      drone.hitCooldown = math.max(0, drone.hitCooldown - dt);
+      drone.orbitPhase += dt * (1.1 + tier * 0.22);
+
+      if (drone.stunRemaining > 0) {
+        drone.stunRemaining = math.max(0, drone.stunRemaining - dt);
+        drone.state = NeonDroneState.stunned;
+        drone.vx *= math.exp(-3.6 * dt);
+        drone.vy *= math.exp(-3.6 * dt);
+        drone.x = (drone.x + drone.vx * dt).clamp(
+          NeonSentinelDrone.minX,
+          NeonSentinelDrone.maxX,
+        );
+        drone.y = (drone.y + drone.vy * dt).clamp(
+          NeonSentinelDrone.minY,
+          NeonSentinelDrone.maxY,
+        );
+        drone.lookAngle += dt * 11;
+        if (drone.stunRemaining == 0) {
+          drone.state = NeonDroneState.patrol;
+          _addSpark(
+            DanmakuSpark(
+              x: drone.x,
+              y: drone.y,
+              vx: 0,
+              vy: 0,
+              color: WorldVisualTheme.neon.accent,
+              radius: 2.0,
+              maxAge: 0.3,
+              isRing: true,
+            ),
+          );
+        }
+        continue;
+      }
+
+      // Compute autonomous steering target (sentient patrol / intercept / harass).
+      var targetX =
+          drone.anchorX + math.sin(drone.orbitPhase) * (3.2 + tier * 0.6);
+      var targetY =
+          drone.anchorY + math.sin(drone.orbitPhase * 1.7) * (1.9 + tier * 0.3);
+      var maxSpeed = 4.6 + tier * 1.4;
+
+      if (ballPos != null && ballVel != null) {
+        final dx = ballPos.x - drone.x;
+        final dy = ballPos.y - drone.y;
+        final dist = math.sqrt(dx * dx + dy * dy);
+        if (dist > 0.01) {
+          final desiredLook = math.atan2(dy, dx);
+          var diff = desiredLook - drone.lookAngle;
+          while (diff > math.pi) {
+            diff -= math.pi * 2;
+          }
+          while (diff < -math.pi) {
+            diff += math.pi * 2;
+          }
+          drone.lookAngle += diff * math.min(1.0, dt * 10);
+        }
+
+        final senseRange = 8.5 + tier * 2.2;
+        final ballMoving = ballVel.length2 > 4.0;
+        if (ballMoving &&
+            dist < senseRange &&
+            ballPos.y >= 11.0 &&
+            ballPos.y <= 43.0 &&
+            ballPos.x < 23.6) {
+          final harassRole = tier >= 2 && drone.id.isOdd;
+          drone.state = harassRole
+              ? NeonDroneState.harass
+              : NeonDroneState.intercept;
+          if (harassRole) {
+            // Orbit around the ball at mid distance while firing decoys.
+            final orbit = drone.orbitPhase * 1.6;
+            targetX = ballPos.x + math.cos(orbit) * 4.6;
+            targetY = ballPos.y + math.sin(orbit) * 3.4 - 1.2;
+            maxSpeed = 6.2 + tier * 1.7;
+          } else {
+            // Lead the ball slightly to step into its path like an agile keeper.
+            targetX = ballPos.x + (ballVel.x * 0.14).clamp(-3.0, 3.0);
+            targetY = ballPos.y + (ballVel.y * 0.1).clamp(-2.5, 2.5);
+            maxSpeed = 5.8 + tier * 1.8;
+          }
+        } else {
+          drone.state = NeonDroneState.patrol;
+        }
+      }
+
+      targetX = targetX.clamp(NeonSentinelDrone.minX, NeonSentinelDrone.maxX);
+      targetY = targetY.clamp(NeonSentinelDrone.minY, NeonSentinelDrone.maxY);
+
+      final steerX = (targetX - drone.x) * (2.6 + tier * 0.55);
+      final steerY = (targetY - drone.y) * (2.6 + tier * 0.55);
+      drone.vx += (steerX - drone.vx) * math.min(1.0, dt * 4.5);
+      drone.vy += (steerY - drone.vy) * math.min(1.0, dt * 4.5);
+
+      // Gentle mutual repulsion so multi-drone squads spread organically.
+      for (final other in _drones) {
+        if (identical(other, drone)) continue;
+        final rx = drone.x - other.x;
+        final ry = drone.y - other.y;
+        final r2 = rx * rx + ry * ry;
+        if (r2 > 0.001 && r2 < 12.0) {
+          final r = math.sqrt(r2);
+          final push = (3.46 - r) * 5.0 * dt;
+          drone.vx += (rx / r) * push;
+          drone.vy += (ry / r) * push;
+        }
+      }
+
+      final speed = math.sqrt(drone.vx * drone.vx + drone.vy * drone.vy);
+      if (speed > maxSpeed) {
+        drone.vx = drone.vx / speed * maxSpeed;
+        drone.vy = drone.vy / speed * maxSpeed;
+      }
+
+      drone.x = (drone.x + drone.vx * dt).clamp(
+        NeonSentinelDrone.minX,
+        NeonSentinelDrone.maxX,
+      );
+      drone.y = (drone.y + drone.vy * dt).clamp(
+        NeonSentinelDrone.minY,
+        NeonSentinelDrone.maxY,
+      );
+
+      // Autonomous decoy emission from active drones on Hard / Lunatic (or Normal phase 2+).
+      if (canFire && (tier >= 2 || phase >= 2)) {
+        drone.fireCooldown -= dt;
+        if (drone.fireCooldown <= 0) {
+          final shots = tier >= 3 ? 2 : 1;
+          for (var s = 0; s < shots; s++) {
+            if (_bullets.length >= math.min(cap, maxNeonBullets)) {
+              _bullets.removeAt(0);
+            }
+            final aim =
+                drone.lookAngle + (s - (shots - 1) * 0.5) * 0.42;
+            final launchSpeed = 11.0 + tier * 2.5;
+            _bullets.add(
+              DanmakuBullet(
+                kind: DanmakuBulletKind.neonDecoy,
+                x: drone.x + math.cos(aim) * 1.1,
+                y: drone.y + math.sin(aim) * 1.1,
+                vx: math.cos(aim) * launchSpeed,
+                vy: math.sin(aim) * launchSpeed,
+                angle: aim,
+                radius: 0.64 + _nextUnit() * 0.06,
+                maxAge: 6.2,
+                wobblePhase: _nextUnit() * math.pi * 2,
+                palette: drone.id % 3,
+              ),
+            );
+          }
+          drone.flash = 0.55;
+          drone.fireCooldown = switch (tier) {
+            1 => 3.4,
+            2 => 2.2,
+            _ => 1.35,
+          };
+        }
+      }
+
+      // Swept physical deflection when the player's pinball strikes a drone.
+      if (ball != null &&
+          ballFrom != null &&
+          ball.body.bodyType == BodyType.dynamic &&
+          drone.hitCooldown <= 0) {
+        final dronePos = Vector2(drone.x, drone.y);
+        final hitReach = NeonSentinelDrone.radius + PinballBall.radius;
+        final seg = ball.position - ballFrom;
+        final t = seg.length2 == 0
+            ? 0.0
+            : ((dronePos - ballFrom).dot(seg) / seg.length2).clamp(0.0, 1.0);
+        final closest = ballFrom + seg * t;
+        final offset = closest - dronePos;
+        if (offset.length2 <= hitReach * hitReach) {
+          final normal = offset.length2 > 1e-4
+              ? offset.normalized()
+              : Vector2(drone.x < 14 ? 0.6 : -0.6, -0.8).normalized();
+          final v = ball.body.linearVelocity;
+          final inward = v.dot(normal);
+          var reflected = inward < 0 ? v - normal * (2 * inward) : v.clone();
+          reflected.add(normal * 12.0);
+          final nextSpeed = reflected.length.clamp(24.0, 48.0);
+          if (reflected.length2 > 1e-4) {
+            reflected = reflected.normalized() * nextSpeed;
+          } else {
+            reflected = normal * 26.0;
+          }
+          ball.body.linearVelocity = reflected;
+
+          drone.vx = -normal.x * 11.0;
+          drone.vy = -normal.y * 11.0;
+          drone.stunRemaining = 1.8;
+          drone.hitCooldown = 0.35;
+          drone.flash = 1.0;
+          drone.state = NeonDroneState.stunned;
+          _dronesHitCount++;
+
+          _addSpark(
+            DanmakuSpark(
+              x: drone.x,
+              y: drone.y,
+              vx: 0,
+              vy: 0,
+              color: WorldVisualTheme.neon.secondary,
+              radius: 2.6,
+              maxAge: 0.36,
+              isRing: true,
+            ),
+          );
+          for (var k = 0; k < 6; k++) {
+            final a = k * math.pi / 3 + _nextUnit() * 0.3;
+            _addSpark(
+              DanmakuSpark(
+                x: drone.x,
+                y: drone.y,
+                vx: math.cos(a) * 8.5,
+                vy: math.sin(a) * 8.5,
+                color: k.isEven
+                    ? WorldVisualTheme.neon.accent
+                    : WorldVisualTheme.neon.highlight,
+                radius: 0.24,
+                maxAge: 0.38,
+              ),
+            );
+          }
+          onDroneHit?.call(dronePos, 250, '감시 드론');
+        }
+      }
+    }
+  }
+
+  void _updateAbyssTidalBands(
+    double dt,
+    Vector2? ballFrom,
+    PinballBall? ball,
+  ) {
+    final tier = _difficulty.danmakuTier;
+    for (final band in _tidalBands) {
+      band.surgeFlash = math.max(0, band.surgeFlash - dt * 2.8);
+      final cycle = _elapsed % band.period;
+      final evenFlip = (_elapsed / band.period).floor().isEven;
+      final baseSign = band.isUpper ? -1.0 : 1.0;
+      band.direction = evenFlip ? baseSign : -baseSign;
+      band.warning = cycle > band.period - 0.6;
+      band.cycleRemaining = (1 - cycle / band.period).clamp(0.0, 1.0);
+
+      // Compute band swell intensity by difficulty.
+      double targetIntensity;
+      if (tier == 1) {
+        // Normal: periodic giant tidal swell every 8.0s for 3.4s (after 3.2s warm-up).
+        final phase = (_elapsed - 3.2);
+        if (phase < 0) {
+          targetIntensity = 0;
+        } else {
+          final mod = phase % 8.0;
+          targetIntensity = mod < 3.4 ? 1.0 : 0.0;
+        }
+      } else if (tier == 2) {
+        // Hard: lower giant band is always active; upper counter-current pulses.
+        if (!band.isUpper) {
+          targetIntensity = 1.0;
+        } else {
+          final mod = _elapsed % 7.2;
+          targetIntensity = mod >= 2.2 && mod < 5.6 ? 1.0 : 0.0;
+        }
+      } else {
+        // Lunatic: twin full-width counter-currents stay permanently surging.
+        targetIntensity = 1.0;
+      }
+
+      band.intensity +=
+          (targetIntensity - band.intensity) * math.min(1.0, dt * 3.6);
+      if (band.intensity < 0.01 && targetIntensity == 0) {
+        band.intensity = 0;
+      }
+
+      if (band.intensity > 0.35 &&
+          ball != null &&
+          ballFrom != null &&
+          ball.body.bodyType == BodyType.dynamic) {
+        _applyTidalBandToBall(band, ballFrom, ball, dt);
+      }
+    }
+  }
+
+  void _applyTidalBandToBall(
+    AbyssTidalBand band,
+    Vector2 from,
+    PinballBall ball,
+    double dt,
+  ) {
+    final hitRegion = band.hitRegion;
+    if (!_crossesRect(from, ball.position, hitRegion)) return;
+
+    final velocity = ball.body.linearVelocity;
+    final carryWeight = ((velocity.y + 6) / 8).clamp(0.0, 1.0);
+    final strength = band.intensity;
+    final maxSpeed =
+        (band.maxAscendingSpeed +
+            (band.maxDescendingSpeed - band.maxAscendingSpeed) * carryWeight) *
+        strength;
+    final accel = (54.0 + 22.0 * carryWeight) * band.accelerationScale * strength;
+    final entryImpulse = (4.8 + 4.4 * carryWeight) * strength;
+
+    final wasOutside = !hitRegion.contains(Offset(from.x, from.y));
+    final signedSpeed = velocity.x * band.direction;
+    var deltaX = 0.0;
+    if (wasOutside && signedSpeed < maxSpeed) {
+      deltaX += math.min(maxSpeed - signedSpeed, entryImpulse);
+    }
+    final headroom = maxSpeed - (signedSpeed + deltaX);
+    if (headroom > 0) {
+      deltaX += math.min(headroom, accel * dt);
+    }
+
+    var nextVy = velocity.y;
+    if (nextVy > _plungeDragThreshold) {
+      var excess = nextVy - _plungeDragThreshold;
+      if (wasOutside) {
+        excess *= 1 - _entryPlungeDamping * strength;
+      }
+      excess *= math.exp(-_plungeDragRate * dt);
+      nextVy = _plungeDragThreshold + excess;
+    }
+
+    if (deltaX > 0 || nextVy != velocity.y) {
+      ball.body.linearVelocity = Vector2(
+        velocity.x + band.direction * deltaX,
+        nextVy,
+      );
+    }
+
+    band.surgeFlash = 1.0;
+    band.splashDirection = band.direction;
+    band.splashPosition = Offset(
+      ball.position.x.clamp(band.region.left + 0.4, band.region.right - 0.4),
+      ball.position.y.clamp(band.region.top + 0.4, band.region.bottom - 0.4),
+    );
+  }
+
+  void _updateBullets(double dt, PinballBall? ball) {
+    final hasBall = ball != null && ball.body.bodyType == BodyType.dynamic;
+    final bx = hasBall ? ball.position.x : -100.0;
+    final by = hasBall ? ball.position.y : -100.0;
+
+    for (var i = _bullets.length - 1; i >= 0; i--) {
+      final b = _bullets[i];
+      b.age += dt;
+      b.grazeFlash = math.max(0, b.grazeFlash - dt * 3.8);
+      if (b.age >= b.maxAge) {
+        _bullets.removeAt(i);
+        continue;
+      }
+
+      switch (b.kind) {
+        case DanmakuBulletKind.gardenPetal:
+        case DanmakuBulletKind.gardenOrb:
+          if (b.angularCurve != 0) {
+            final turn = b.angularCurve * dt;
+            final c = math.cos(turn);
+            final s = math.sin(turn);
+            final nvx = b.vx * c - b.vy * s;
+            final nvy = b.vx * s + b.vy * c;
+            b.vx = nvx;
+            b.vy = nvy;
+          }
+          final pulseScale = b.radialPulse == 0
+              ? 1.0
+              : 1.0 + b.radialPulse * math.sin(b.age * 3.8);
+          b.x += b.vx * pulseScale * dt;
+          b.y += b.vy * pulseScale * dt;
+          b.angle = math.atan2(b.vy, b.vx);
+
+        case DanmakuBulletKind.neonDecoy:
+          // Pinball-like gravity and virtual rebounds off walls & bumpers.
+          b.vy += 26.0 * dt;
+          b.vx *= math.exp(-0.08 * dt);
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+          if (b.x < 1.85) {
+            b.x = 1.85;
+            b.vx = b.vx.abs() * 0.82;
+          } else if (b.x > 23.55) {
+            b.x = 23.55;
+            b.vx = -b.vx.abs() * 0.82;
+          }
+          if (b.y < 1.8) {
+            b.y = 1.8;
+            b.vy = b.vy.abs() * 0.8;
+          }
+          _bounceOffVirtualBumpers(b, _neonVirtualBumpers, restitution: 1.05);
+          b.angle = math.atan2(b.vy, b.vx);
+
+        case DanmakuBulletKind.abyssEgg:
+          // Gentle underwater fall + buoyancy wobble + swept by active giant tides!
+          b.vy = math.min(22.0, b.vy + 16.5 * dt);
+          b.vx *= math.exp(-0.55 * dt);
+          for (final band in _tidalBands) {
+            if (band.isActive && band.region.contains(Offset(b.x, b.y))) {
+              final targetFlow = band.direction * 14.5 * band.intensity;
+              b.vx += (targetFlow - b.vx) * math.min(1.0, dt * 3.8);
+            }
+          }
+          final wobble =
+              math.sin(b.age * 4.4 + b.wobblePhase) * 1.45;
+          b.x += (b.vx + wobble) * dt;
+          b.y += b.vy * dt;
+          if (b.x < 1.85) {
+            b.x = 1.85;
+            b.vx = b.vx.abs() * 0.65;
+          } else if (b.x > 23.55) {
+            b.x = 23.55;
+            b.vx = -b.vx.abs() * 0.65;
+          }
+          _bounceOffVirtualBumpers(b, _abyssVirtualBumpers, restitution: 0.72);
+          b.angle = math.atan2(b.vy, b.vx);
+      }
+
+      if (b.x < -3 || b.x > 31 || b.y < -4 || b.y > 59) {
+        _bullets.removeAt(i);
+        continue;
+      }
+
+      // Hybrid graze interaction: visual-only wake / glitch / bubble pop.
+      if (hasBall) {
+        final dx = b.x - bx;
+        final dy = b.y - by;
+        final d2 = dx * dx + dy * dy;
+        if (b.kind == DanmakuBulletKind.abyssEgg) {
+          final popReach = b.radius + PinballBall.radius + _eggPopPadding;
+          if (d2 <= popReach * popReach) {
+            _grazeCount++;
+            _spawnEggPop(b);
+            _bullets.removeAt(i);
+            continue;
+          }
+        } else if (!b.grazed && d2 <= _whiteGrazeRadius * _whiteGrazeRadius) {
+          b.grazed = true;
+          b.grazeFlash = 1.0;
+          _grazeCount++;
+          // Gently part visual petals/decoys around the real ball for readability.
+          final dist = math.sqrt(math.max(d2, 0.01));
+          b.vx += (dx / dist) * 2.4;
+          b.vy += (dy / dist) * 2.4;
+          _addSpark(
+            DanmakuSpark(
+              x: (b.x + bx) * 0.5,
+              y: (b.y + by) * 0.5,
+              vx: (dx / dist) * 3.5,
+              vy: (dy / dist) * 3.5,
+              color: b.kind == DanmakuBulletKind.neonDecoy
+                  ? WorldVisualTheme.neon.accent
+                  : PinballStyle.gold,
+              radius: 0.9,
+              maxAge: 0.26,
+              isRing: true,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  void _bounceOffVirtualBumpers(
+    DanmakuBullet b,
+    List<(double, double, double)> bumpers, {
+    required double restitution,
+  }) {
+    for (final (cx, cy, r) in bumpers) {
+      final dx = b.x - cx;
+      final dy = b.y - cy;
+      final reach = r + b.radius;
+      final d2 = dx * dx + dy * dy;
+      if (d2 <= reach * reach && d2 > 1e-4) {
+        final d = math.sqrt(d2);
+        final nx = dx / d;
+        final ny = dy / d;
+        b.x = cx + nx * (reach + 0.02);
+        b.y = cy + ny * (reach + 0.02);
+        final dot = b.vx * nx + b.vy * ny;
+        if (dot < 0) {
+          b.vx -= (1 + restitution) * dot * nx;
+          b.vy -= (1 + restitution) * dot * ny;
+          if (b.kind == DanmakuBulletKind.neonDecoy &&
+              _sparks.length < maxSparks - 2) {
+            _addSpark(
+              DanmakuSpark(
+                x: cx + nx * r,
+                y: cy + ny * r,
+                vx: nx * 3.0,
+                vy: ny * 3.0,
+                color: WorldVisualTheme.neon.highlight,
+                radius: 0.48,
+                maxAge: 0.22,
+                isRing: true,
+              ),
+            );
+          }
+        }
+      }
+    }
+  }
+
+  void _spawnEggPop(DanmakuBullet egg) {
+    _addSpark(
+      DanmakuSpark(
+        x: egg.x,
+        y: egg.y,
+        vx: 0,
+        vy: 0,
+        color: WorldVisualTheme.abyss.accent,
+        radius: 1.35,
+        maxAge: 0.3,
+        isRing: true,
+      ),
+    );
+    for (var k = 0; k < 3; k++) {
+      final a = egg.wobblePhase + k * math.pi * 2 / 3;
+      _addSpark(
+        DanmakuSpark(
+          x: egg.x,
+          y: egg.y,
+          vx: math.cos(a) * 4.5,
+          vy: math.sin(a) * 4.5 - 1.5,
+          color: k == 0
+              ? const Color(0xFFFFF6CF)
+              : WorldVisualTheme.abyss.highlight,
+          radius: 0.16,
+          maxAge: 0.32,
+        ),
+      );
+    }
+  }
+
+  void _updateSparks(double dt) {
+    for (var i = _sparks.length - 1; i >= 0; i--) {
+      final s = _sparks[i];
+      s.age += dt;
+      if (s.age >= s.maxAge) {
+        _sparks.removeAt(i);
+        continue;
+      }
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vx *= math.exp(-2.8 * dt);
+      s.vy *= math.exp(-2.8 * dt);
+    }
+  }
+
+  void _addSpark(DanmakuSpark spark) {
+    if (_sparks.length >= maxSparks) {
+      _sparks.removeAt(0);
+    }
+    _sparks.add(spark);
+  }
+
+  Color _selectBulletSparkColor(DanmakuBullet b) => switch (b.kind) {
+    DanmakuBulletKind.gardenPetal => switch (b.palette) {
+      0 => const Color(0xFFFFA6E6),
+      1 => const Color(0xFFD2A6FF),
+      _ => const Color(0xFFFFE49A),
+    },
+    DanmakuBulletKind.gardenOrb => const Color(0xFFFFF0B8),
+    DanmakuBulletKind.neonDecoy => WorldVisualTheme.neon.accent,
+    DanmakuBulletKind.abyssEgg => WorldVisualTheme.abyss.accent,
+  };
+
+  double _nextUnit() {
+    var x = _rngState;
+    x ^= (x << 13) & 0xFFFFFFFF;
+    x ^= (x >> 17) & 0xFFFFFFFF;
+    x ^= (x << 5) & 0xFFFFFFFF;
+    _rngState = x == 0 ? 0x5A17C3E9 : x;
+    return (_rngState & 0xFFFFFF) / 0x1000000;
+  }
+
+  static bool _crossesRect(Vector2 from, Vector2 to, Rect rect) {
+    var minT = 0.0;
+    var maxT = 1.0;
+    bool clip(double delta, double low, double high) {
+      if (delta == 0) return low <= 0 && high >= 0;
+      final t1 = low / delta;
+      final t2 = high / delta;
+      minT = math.max(minT, math.min(t1, t2));
+      maxT = math.min(maxT, math.max(t1, t2));
+      return minT <= maxT;
+    }
+
+    return clip(to.x - from.x, rect.left - from.x, rect.right - from.x) &&
+        clip(to.y - from.y, rect.top - from.y, rect.bottom - from.y);
+  }
+}
+
+/// Floor-level renderer for expanded Abyssal giant tidal bands (`priority: 2`).
+class AbyssTidalOverlay extends Component
+    with HasGameReference<MonPinballGame> {
+  AbyssTidalOverlay(this.controller) : super(priority: 2);
+
+  final WorldDanmakuController controller;
+
+  @override
+  void render(Canvas canvas) {
+    if (!controller.isEnabled || controller.world != PinballWorld.abyss) return;
+    final elapsed = controller.elapsed;
+    for (final band in controller.tidalBands) {
+      if (!band.isActive) continue;
+      _drawTidalBand(canvas, band, elapsed);
+    }
+  }
+
+  void _drawTidalBand(Canvas canvas, AbyssTidalBand band, double elapsed) {
+    final alpha = band.intensity.clamp(0.0, 1.0);
+    final region = band.region;
+    final warning = band.warning;
+    final blink = warning
+        ? 0.45 + 0.55 * math.sin(elapsed * 28).abs()
+        : 0.0;
+    final surge = band.surgeFlash;
+    final dir = band.direction;
+    final frame = RRect.fromRectAndRadius(region, const Radius.circular(0.85));
+
+    canvas.drawRRect(
+      frame,
+      Paint()
+        ..shader = LinearGradient(
+          begin: dir > 0 ? Alignment.centerLeft : Alignment.centerRight,
+          end: dir > 0 ? Alignment.centerRight : Alignment.centerLeft,
+          colors: warning
+              ? [
+                  const Color(
+                    0xFFFFD45C,
+                  ).withValues(alpha: (0.12 + blink * 0.12) * alpha),
+                  const Color(
+                    0xFFFFB833,
+                  ).withValues(alpha: (0.22 + blink * 0.22) * alpha),
+                ]
+              : [
+                  const Color(0x160D4B58).withValues(alpha: 0.24 * alpha),
+                  Color.lerp(
+                    const Color(0xFF28C9BE),
+                    const Color(0xFF7CFBF0),
+                    surge,
+                  )!.withValues(alpha: (0.28 + surge * 0.2) * alpha),
+                ],
+        ).createShader(region),
+    );
+
+    canvas.drawRRect(
+      frame,
+      PinballStyle.createStrokePaint(
+        (warning
+                ? Color.lerp(
+                    const Color(0xFFFFCC47),
+                    const Color(0xFFFFFFFF),
+                    blink * 0.45,
+                  )!
+                : Color.lerp(
+                    WorldVisualTheme.abyss.accent,
+                    const Color(0xFFFFFFFF),
+                    surge * 0.55,
+                  )!)
+            .withValues(alpha: (warning ? 0.72 : 0.42 + surge * 0.35) * alpha),
+        (warning ? 0.11 : 0.07) + surge * 0.035,
+      ),
+    );
+
+    final coreColor = (warning
+            ? Color.lerp(
+                const Color(0xFFFFCC47),
+                const Color(0xFFFFFFFF),
+                blink * 0.5,
+              )!
+            : Color.lerp(
+                const Color(0xFF7BF7EC),
+                const Color(0xFFFFFFFF),
+                surge * 0.5,
+              )!)
+        .withValues(alpha: 0.85 * alpha);
+    final glowStroke = PinballStyle.createStrokePaint(
+      (warning ? const Color(0xFFFFD859) : const Color(0xFF39D9CC)).withValues(
+        alpha: (0.18 + surge * 0.16) * alpha,
+      ),
+      0.3 + surge * 0.08,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    );
+    final coreStroke = PinballStyle.createStrokePaint(
+      coreColor,
+      0.085 + surge * 0.025,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    );
+
+    canvas.save();
+    canvas.clipRRect(frame.deflate(0.08));
+    final rows = region.height >= 9.0 ? 5 : 4;
+    final leftX = region.left + 0.4;
+    final rightX = region.right - 0.4;
+    final spanX = rightX - leftX;
+    const segments = 24;
+    final stepX = spanX / segments;
+
+    for (var row = 0; row < rows; row++) {
+      final yFrac = (row + 0.5) / rows;
+      final baseY = region.top + region.height * yFrac;
+      final scroll = elapsed * dir * 5.2 + row * 1.4;
+      final path = Path();
+      for (var s = 0; s <= segments; s++) {
+        final x = leftX + s * stepX;
+        final y = baseY + math.sin((x - leftX) * 0.78 - scroll) * 0.28;
+        if (s == 0) {
+          path.moveTo(x, y);
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      canvas.drawPath(path, glowStroke);
+      canvas.drawPath(path, coreStroke);
+
+      for (var head = 0; head < 4; head++) {
+        final pos =
+            (head * (spanX / 4) + row * 1.3 + elapsed * dir * 4.4) % spanX;
+        final x = leftX + (pos < 0 ? pos + spanX : pos);
+        final y = baseY + math.sin((x - leftX) * 0.78 - scroll) * 0.28;
+        final arrow = Path()
+          ..moveTo(x - dir * 0.42, y - 0.3)
+          ..lineTo(x + dir * 0.28, y)
+          ..lineTo(x - dir * 0.42, y + 0.3);
+        canvas.drawPath(arrow, glowStroke);
+        canvas.drawPath(arrow, coreStroke);
+      }
+    }
+
+    if (surge > 0 && band.splashPosition != null) {
+      final origin = band.splashPosition!;
+      final sDir = band.splashDirection;
+      final spread = 1 - surge;
+      final wake = PinballStyle.createStrokePaint(
+        const Color(0xFFFFFFFF).withValues(alpha: (surge * 0.85 * alpha).clamp(0, 1)),
+        0.11,
+        cap: StrokeCap.round,
+        join: StrokeJoin.round,
+      );
+      for (var i = 0; i < 2; i++) {
+        final reach = 1.2 + i * 0.65 + spread * 1.2;
+        final halfSpan = 0.48 + i * 0.18 + spread * 0.26;
+        final tipX = origin.dx + sDir * reach;
+        canvas.drawPath(
+          Path()
+            ..moveTo(tipX - sDir * 0.42, origin.dy - halfSpan)
+            ..lineTo(tipX, origin.dy)
+            ..lineTo(tipX - sDir * 0.42, origin.dy + halfSpan),
+          wake,
+        );
+      }
+    }
+    canvas.restore();
+
+    // Bottom timer progress bar showing time until flow reversal.
+    final barLeft = region.left + 0.8;
+    final barRight = region.right - 0.8;
+    final barY = region.bottom - 0.36;
+    canvas.drawLine(
+      Offset(barLeft, barY),
+      Offset(barRight, barY),
+      PinballStyle.createStrokePaint(
+        const Color(0x8804161D).withValues(alpha: 0.6 * alpha),
+        0.13,
+        cap: StrokeCap.round,
+      ),
+    );
+    canvas.drawLine(
+      Offset(barLeft, barY),
+      Offset(barLeft + (barRight - barLeft) * band.cycleRemaining, barY),
+      PinballStyle.createStrokePaint(coreColor, 0.1, cap: StrokeCap.round),
+    );
+  }
+}
+
+/// Renders sentient Neon Sentinel Drones above obstacles and below the ball.
+class NeonDroneLayer extends Component with HasGameReference<MonPinballGame> {
+  NeonDroneLayer(this.controller) : super(priority: 12);
+
+  final WorldDanmakuController controller;
+
+  @override
+  void render(Canvas canvas) {
+    if (!controller.isEnabled || controller.world != PinballWorld.neon) return;
+    final time = controller.elapsed;
+    for (final drone in controller.drones) {
+      _drawDrone(canvas, drone, time);
+    }
+  }
+
+  void _drawDrone(Canvas canvas, NeonSentinelDrone drone, double time) {
+    final stunned = drone.state == NeonDroneState.stunned;
+    final alert =
+        drone.state == NeonDroneState.intercept ||
+        drone.state == NeonDroneState.harass;
+    const theme = WorldVisualTheme.neon;
+    const r = NeonSentinelDrone.radius;
+
+    canvas.save();
+    canvas.translate(drone.x, drone.y);
+
+    // Subtle targeting ring when locking onto or harassing the ball.
+    if (alert) {
+      final lockRadius = r + 0.45 + math.sin(time * 9 + drone.id) * 0.08;
+      final lockPaint = PinballStyle.createStrokePaint(
+        (drone.state == NeonDroneState.intercept
+                ? PinballStyle.coral
+                : theme.accent)
+            .withValues(alpha: 0.58),
+        0.075,
+        cap: StrokeCap.round,
+      );
+      for (var i = 0; i < 4; i++) {
+        final start = time * 1.8 + i * math.pi / 2 + 0.28;
+        canvas.drawArc(
+          Rect.fromCircle(center: Offset.zero, radius: lockRadius),
+          start,
+          math.pi / 2 - 0.56,
+          false,
+          lockPaint,
+        );
+      }
+    }
+
+    // Dark silhouette backing keeps the drone readable over floor circuits.
+    canvas.drawCircle(Offset.zero, r + 0.24, PinballStyle.silhouettePaint);
+    canvas.drawCircle(
+      const Offset(0, 0.12),
+      r,
+      Paint()..color = const Color(0xCC030510),
+    );
+
+    // Tilt chassis slightly with horizontal velocity (or spin while stunned).
+    final tilt = stunned
+        ? time * 9.0 + drone.id
+        : (drone.vx * 0.032).clamp(-0.28, 0.28);
+    canvas.save();
+    canvas.rotate(tilt);
+
+    // Twin side thruster pods.
+    for (final side in const [-1.0, 1.0]) {
+      final pod = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(side * 0.96, 0.08), width: 0.34, height: 0.82),
+        const Radius.circular(0.14),
+      );
+      canvas.drawRRect(
+        pod,
+        theme.createMetalPaint(pod.outerRect),
+      );
+      if (!stunned) {
+        final jet = 0.24 + 0.1 * math.sin(time * 24 + drone.id + side);
+        canvas.drawLine(
+          Offset(side * 0.96, 0.5),
+          Offset(side * 0.96, 0.5 + jet),
+          PinballStyle.createStrokePaint(
+            alert ? theme.highlight : theme.accent,
+            0.14,
+            cap: StrokeCap.round,
+          ),
+        );
+      }
+    }
+
+    // Hexagonal armored cyber body.
+    final hex = Path();
+    for (var i = 0; i < 6; i++) {
+      final a = -math.pi / 2 + i * math.pi / 3;
+      final p = Offset(math.cos(a), math.sin(a)) * r;
+      if (i == 0) {
+        hex.moveTo(p.dx, p.dy);
+      } else {
+        hex.lineTo(p.dx, p.dy);
+      }
+    }
+    hex.close();
+    canvas.drawPath(
+      hex,
+      theme.createMetalPaint(Rect.fromCircle(center: Offset.zero, radius: r)),
+    );
+    canvas.drawPath(
+      hex,
+      PinballStyle.createStrokePaint(
+        stunned
+            ? PinballStyle.muted.withValues(alpha: 0.45)
+            : Color.lerp(
+                alert ? theme.highlight : theme.accent,
+                const Color(0xFFFFFFFF),
+                drone.flash,
+              )!,
+        0.09,
+        join: StrokeJoin.round,
+      ),
+    );
+    canvas.restore();
+
+    // Inner visor housing + sentient eye tracking the real pinball.
+    canvas.drawCircle(
+      Offset.zero,
+      r * 0.62,
+      Paint()..color = const Color(0xFF140826),
+    );
+    if (stunned) {
+      final progress = 1 - (drone.stunRemaining / 1.8).clamp(0.0, 1.0);
+      canvas.drawArc(
+        Rect.fromCircle(center: Offset.zero, radius: r * 0.48),
+        -math.pi / 2,
+        math.pi * 2 * progress,
+        false,
+        PinballStyle.createStrokePaint(
+          PinballStyle.cyan,
+          0.11,
+          cap: StrokeCap.round,
+        ),
+      );
+    } else {
+      final eyeOffset =
+          Offset(math.cos(drone.lookAngle), math.sin(drone.lookAngle)) * 0.24;
+      final eyeColor = drone.state == NeonDroneState.intercept
+          ? PinballStyle.coral
+          : drone.state == NeonDroneState.harass
+          ? theme.accent
+          : PinballStyle.cyan;
+      canvas.drawCircle(
+        eyeOffset,
+        0.34,
+        Paint()..color = eyeColor.withValues(alpha: 0.35),
+      );
+      canvas.drawCircle(
+        eyeOffset,
+        0.22,
+        Paint()..color = eyeColor,
+      );
+      canvas.drawCircle(
+        eyeOffset - const Offset(0.05, 0.05),
+        0.09,
+        Paint()..color = const Color(0xFFFFFFFF),
+      );
+    }
+
+    if (drone.flash > 0) {
+      canvas.drawCircle(
+        Offset.zero,
+        r + 0.14,
+        PinballStyle.createStrokePaint(
+          const Color(0xFFFFFFFF).withValues(alpha: (drone.flash * 0.85).clamp(0, 1)),
+          0.12,
+        ),
+      );
+    }
+
+    canvas.restore();
+  }
+}
+
+/// Renders all world danmaku projectiles above obstacles and below the real ball.
+class WorldDanmakuLayer extends Component
+    with HasGameReference<MonPinballGame> {
+  WorldDanmakuLayer(this.controller) : super(priority: 65);
+
+  final WorldDanmakuController controller;
+
+  static final _petalPath = Path()
+    ..moveTo(0.56, 0)
+    ..cubicTo(0.16, -0.34, -0.38, -0.32, -0.44, 0)
+    ..cubicTo(-0.38, 0.32, 0.16, 0.34, 0.56, 0)
+    ..close();
+
+  // Pre-built no-blur radial shaders: per-bullet fade mutates only Paint.color alpha.
+  static final List<Paint> _petalHalos = [
+    Paint()
+      ..shader = ui.Gradient.radial(Offset.zero, 0.82, const [
+        Color(0x99FF64C8),
+        Color(0x00FF64C8),
+      ]),
+    Paint()
+      ..shader = ui.Gradient.radial(Offset.zero, 0.82, const [
+        Color(0x99BE66FF),
+        Color(0x00BE66FF),
+      ]),
+    Paint()
+      ..shader = ui.Gradient.radial(Offset.zero, 0.82, const [
+        Color(0x99FFD46B),
+        Color(0x00FFD46B),
+      ]),
+  ];
+
+  static final List<Paint> _petalBodies = [
+    Paint()
+      ..shader = ui.Gradient.radial(
+        const Offset(0.12, 0),
+        0.62,
+        const [Color(0xFFFFFFFF), Color(0xFFFFA8E6), Color(0xFFD63B9E)],
+        const [0, 0.45, 1],
+      ),
+    Paint()
+      ..shader = ui.Gradient.radial(
+        const Offset(0.12, 0),
+        0.62,
+        const [Color(0xFFFFF5FF), Color(0xFFD994FF), Color(0xFF833AD4)],
+        const [0, 0.45, 1],
+      ),
+    Paint()
+      ..shader = ui.Gradient.radial(
+        const Offset(0.12, 0),
+        0.62,
+        const [Color(0xFFFFFFF2), Color(0xFFFFE49A), Color(0xFFD29332)],
+        const [0, 0.45, 1],
+      ),
+  ];
+
+  static final List<Color> _petalTrailColors = const [
+    Color(0xFFFFA4E2),
+    Color(0xFFD6AAFF),
+    Color(0xFFFFE599),
+  ];
+
+  static final _trailPaint = Paint()
+    ..strokeWidth = 0.065
+    ..strokeCap = StrokeCap.round;
+
+  static final _fillPaint = Paint();
+  static final _strokePaint = Paint()..style = PaintingStyle.stroke;
+
+  @override
+  void render(Canvas canvas) {
+    if (!controller.isEnabled) return;
+    if (controller.world == PinballWorld.garden &&
+        controller.magicCircleAlpha > 0.02) {
+      _drawGardenMagicCircle(canvas);
+    }
+    for (final b in controller.bullets) {
+      switch (b.kind) {
+        case DanmakuBulletKind.gardenPetal:
+          _drawGardenPetal(canvas, b);
+        case DanmakuBulletKind.gardenOrb:
+          _drawGardenOrb(canvas, b);
+        case DanmakuBulletKind.neonDecoy:
+          _drawNeonDecoy(canvas, b);
+        case DanmakuBulletKind.abyssEgg:
+          _drawAbyssEgg(canvas, b);
+      }
+    }
+  }
+
+  void _drawGardenMagicCircle(Canvas canvas) {
+    final alpha = controller.magicCircleAlpha * 0.42;
+    final origin = controller.emitterOrigin;
+    final t = controller.elapsed;
+    final radius = 3.2 + math.sin(t * 2.4) * 0.18;
+
+    canvas.save();
+    canvas.translate(origin.x, origin.y);
+    canvas.rotate(t * 0.55);
+    _strokePaint
+      ..color = PinballStyle.gold.withValues(alpha: alpha)
+      ..strokeWidth = 0.065;
+    canvas.drawCircle(Offset.zero, radius, _strokePaint);
+    _strokePaint
+      ..color = const Color(0xFFD29BFF).withValues(alpha: alpha * 0.9)
+      ..strokeWidth = 0.045;
+    canvas.drawCircle(Offset.zero, radius * 0.78, _strokePaint);
+
+    // 8-point Touhou lunar star geometry.
+    final star = Path();
+    for (var i = 0; i < 8; i++) {
+      final a = i * math.pi / 4;
+      final outer = Offset(math.cos(a), math.sin(a)) * radius;
+      final next = a + math.pi / 8;
+      final inner = Offset(math.cos(next), math.sin(next)) * (radius * 0.72);
+      if (i == 0) {
+        star.moveTo(outer.dx, outer.dy);
+      } else {
+        star.lineTo(outer.dx, outer.dy);
+      }
+      star.lineTo(inner.dx, inner.dy);
+    }
+    star.close();
+    canvas.drawPath(star, _strokePaint);
+    canvas.restore();
+  }
+
+  void _drawGardenPetal(Canvas canvas, DanmakuBullet b) {
+    final fadeIn = (b.age / 0.18).clamp(0.0, 1.0);
+    final fadeOut = ((b.maxAge - b.age) / 0.7).clamp(0.0, 1.0);
+    final opacity = fadeIn * fadeOut;
+    if (opacity <= 0.01) return;
+
+    final palette = b.palette % 3;
+    canvas.save();
+    canvas.translate(b.x, b.y);
+    canvas.rotate(b.angle);
+
+    _trailPaint.color = _petalTrailColors[palette].withValues(
+      alpha: opacity * 0.36,
+    );
+    canvas.drawLine(const Offset(-1.25, 0), const Offset(-0.42, 0), _trailPaint);
+
+    final halo = _petalHalos[palette];
+    halo.color = Color.fromRGBO(0, 0, 0, opacity * 0.9);
+    canvas.drawCircle(const Offset(0.06, 0), 0.78, halo);
+
+    final body = _petalBodies[palette];
+    body.color = Color.fromRGBO(0, 0, 0, opacity);
+    canvas.drawPath(_petalPath, body);
+
+    if (b.grazeFlash > 0) {
+      _fillPaint.color = const Color(0xFFFFFFFF).withValues(
+        alpha: (b.grazeFlash * 0.85 * opacity).clamp(0, 1),
+      );
+      canvas.drawPath(_petalPath, _fillPaint);
+    }
+    canvas.restore();
+  }
+
+  void _drawGardenOrb(Canvas canvas, DanmakuBullet b) {
+    final fadeIn = (b.age / 0.15).clamp(0.0, 1.0);
+    final fadeOut = ((b.maxAge - b.age) / 0.6).clamp(0.0, 1.0);
+    final opacity = fadeIn * fadeOut;
+    if (opacity <= 0.01) return;
+
+    final rimColor = b.palette == 0
+        ? const Color(0xFFFFD86E)
+        : const Color(0xFF7BF5E6);
+    final center = Offset(b.x, b.y);
+    _fillPaint.color = rimColor.withValues(alpha: opacity * 0.3);
+    canvas.drawCircle(center, b.radius * 1.9, _fillPaint);
+    _fillPaint.color = rimColor.withValues(alpha: opacity * 0.92);
+    canvas.drawCircle(center, b.radius, _fillPaint);
+    _fillPaint.color = const Color(0xFFFFFFFF).withValues(alpha: opacity * 0.95);
+    canvas.drawCircle(center, b.radius * 0.56, _fillPaint);
+  }
+
+  void _drawNeonDecoy(Canvas canvas, DanmakuBullet b) {
+    final fadeIn = (b.age / 0.16).clamp(0.0, 1.0);
+    final fadeOut = ((b.maxAge - b.age) / 0.55).clamp(0.0, 1.0);
+    final shimmer = 0.58 + 0.12 * math.sin(b.age * 16 + b.wobblePhase);
+    final opacity = (fadeIn * fadeOut * shimmer).clamp(0.0, 0.85);
+    if (opacity <= 0.01) return;
+
+    final rimColor = switch (b.palette) {
+      0 => WorldVisualTheme.neon.accent,
+      1 => WorldVisualTheme.neon.highlight,
+      _ => const Color(0xFFE7ECFF),
+    };
+    final r = b.radius;
+
+    canvas.save();
+    canvas.translate(b.x, b.y);
+
+    // Faux speed tail closely resembling PinballBall's trail.
+    final speed2 = b.vx * b.vx + b.vy * b.vy;
+    if (speed2 > 6) {
+      final speed = math.sqrt(speed2);
+      final ux = b.vx / speed;
+      final uy = b.vy / speed;
+      final tailLen = (speed * 0.048).clamp(0.25, 2.7);
+      final tail = Offset(-ux * tailLen, -uy * tailLen);
+      final side = Offset(-uy, ux) * 0.3;
+      canvas.drawPath(
+        Path()
+          ..moveTo(tail.dx, tail.dy)
+          ..lineTo(side.dx, side.dy)
+          ..lineTo(-side.dx, -side.dy)
+          ..close(),
+        _fillPaint..color = rimColor.withValues(alpha: opacity * 0.32),
+      );
+    }
+
+    // Translucent pinball-lookalike body with crisp holo outline.
+    _fillPaint.color = const Color(0xFF140924).withValues(alpha: opacity * 0.65);
+    canvas.drawCircle(Offset.zero, r + 0.09, _fillPaint);
+    _fillPaint.color = const Color(0xFFEAE3CF).withValues(alpha: opacity * 0.72);
+    canvas.drawCircle(Offset.zero, r, _fillPaint);
+    _fillPaint.color = const Color(0xFFFFF8DC).withValues(alpha: opacity * 0.85);
+    canvas.drawCircle(Offset(-r * 0.2, -r * 0.2), r * 0.55, _fillPaint);
+    _fillPaint.color = const Color(0xFFFFFFFF).withValues(alpha: opacity * 0.92);
+    canvas.drawCircle(Offset(-r * 0.28, -r * 0.28), r * 0.24, _fillPaint);
+
+    // Subtle holographic ring & glitch flash on graze so sharp eyes distinguish it.
+    _strokePaint
+      ..color = rimColor.withValues(
+        alpha: (opacity * (0.65 + b.grazeFlash * 0.35)).clamp(0, 1),
+      )
+      ..strokeWidth = 0.075 + b.grazeFlash * 0.08;
+    canvas.drawCircle(Offset.zero, r + 0.04, _strokePaint);
+    if (b.grazeFlash > 0.1) {
+      canvas.drawLine(
+        Offset(-r * 1.15, 0),
+        Offset(r * 1.15, 0),
+        _strokePaint..color = const Color(0xFFFFFFFF).withValues(alpha: b.grazeFlash),
+      );
+    }
+
+    canvas.restore();
+  }
+
+  void _drawAbyssEgg(Canvas canvas, DanmakuBullet b) {
+    final fadeIn = (b.age / 0.18).clamp(0.0, 1.0);
+    final fadeOut = ((b.maxAge - b.age) / 0.65).clamp(0.0, 1.0);
+    final opacity = fadeIn * fadeOut;
+    if (opacity <= 0.01) return;
+
+    final r = b.radius;
+    final wobble = math.sin(b.age * 5.0 + b.wobblePhase) * 0.06;
+    final tint = switch (b.palette) {
+      0 => WorldVisualTheme.abyss.accent,
+      1 => WorldVisualTheme.abyss.highlight,
+      _ => const Color(0xFFE8C87A),
+    };
+
+    canvas.save();
+    canvas.translate(b.x, b.y);
+    canvas.scale(1 + wobble, 1 - wobble * 0.7);
+
+    // Subtle deep-sea silhouette rim.
+    _fillPaint.color = const Color(0xFF041418).withValues(alpha: opacity * 0.62);
+    canvas.drawCircle(Offset.zero, r + 0.09, _fillPaint);
+
+    // Translucent gelatinous outer egg membrane.
+    _fillPaint.color = Color.lerp(
+      const Color(0xFFD6EADF),
+      tint,
+      0.34,
+    )!.withValues(alpha: opacity * 0.56);
+    canvas.drawCircle(Offset.zero, r, _fillPaint);
+
+    // Luminous ivory-gold yolk nucleus mirroring the pinball's pearl glow.
+    final yolkOffset = Offset(-r * 0.1, -r * 0.08);
+    _fillPaint.color = const Color(0xFFE8D8A6).withValues(alpha: opacity * 0.82);
+    canvas.drawCircle(yolkOffset, r * 0.64, _fillPaint);
+    _fillPaint.color = const Color(0xFFFFF7D8).withValues(alpha: opacity * 0.9);
+    canvas.drawCircle(yolkOffset - Offset(r * 0.12, r * 0.12), r * 0.36, _fillPaint);
+
+    // Tiny bioluminescent embryo dot & crisp water specular highlight.
+    _fillPaint.color = tint.withValues(alpha: opacity * 0.85);
+    canvas.drawCircle(Offset(r * 0.2, r * 0.18), r * 0.16, _fillPaint);
+    _fillPaint.color = const Color(0xFFFFFFFF).withValues(alpha: opacity * 0.92);
+    canvas.drawCircle(Offset(-r * 0.3, -r * 0.32), r * 0.18, _fillPaint);
+
+    _strokePaint
+      ..color = tint.withValues(alpha: opacity * 0.55)
+      ..strokeWidth = 0.06;
+    canvas.drawCircle(Offset.zero, r, _strokePaint);
+
+    canvas.restore();
+  }
+}
+
+/// Renders graze, egg-pop, drone-stun, and Spell Break sparks above the ball.
+class DanmakuSparkLayer extends Component
+    with HasGameReference<MonPinballGame> {
+  DanmakuSparkLayer(this.controller) : super(priority: 85);
+
+  final WorldDanmakuController controller;
+  final _fill = Paint();
+  final _stroke = Paint()..style = PaintingStyle.stroke;
+
+  @override
+  void render(Canvas canvas) {
+    if (!controller.isEnabled && controller.sparks.isEmpty) return;
+    for (final s in controller.sparks) {
+      final t = (s.age / s.maxAge).clamp(0.0, 1.0);
+      final alpha = (1 - t).clamp(0.0, 1.0);
+      if (alpha <= 0.01) continue;
+      final center = Offset(s.x, s.y);
+      if (s.isRing) {
+        _stroke
+          ..color = s.color.withValues(alpha: alpha * 0.85)
+          ..strokeWidth = 0.08 + (1 - t) * 0.09;
+        canvas.drawCircle(center, 0.25 + s.radius * t, _stroke);
+      } else {
+        _fill.color = s.color.withValues(alpha: alpha * 0.92);
+        canvas.drawCircle(center, s.radius * (1 - t * 0.45), _fill);
+        _fill.color = const Color(0xFFFFFFFF).withValues(alpha: alpha * 0.8);
+        canvas.drawCircle(center, s.radius * 0.42 * (1 - t * 0.45), _fill);
+      }
+    }
+  }
+}
+
+/// Describes each world's active danmaku/hazard behavior for HUD and pause guides.
+String selectDanmakuHint(PinballWorld world, PinballDifficulty difficulty) {
+  if (!difficulty.hasDanmaku) {
+    return 'EASY 난이도 · 탄막과 특수 이변 없이 기본 장치에 집중할 수 있습니다.';
+  }
+  final tierName = difficulty.danmakuLabel;
+  return switch (world) {
+    PinballWorld.garden =>
+      '[$tierName] 동심원 꽃잎 탄막이 보드 전역으로 펼쳐집니다. 공이 스치면 파동이 일고, 보스 방어막을 깨면 탄막이 일제 소거됩니다.',
+    PinballWorld.neon =>
+      '[$tierName] 공과 닮은 반투명 페이크탄이 쏟아지고 자율 이동 드론이 경로를 견제합니다. 드론을 치면 기절시키며 +5,000점!',
+    PinballWorld.abyss =>
+      '[$tierName] 대조류가 보드 전체 폭으로 확장되며, 공과 흡사한 물고기 알이 무리지어 산란·낙하합니다. 공으로 알을 터뜨리며 시야를 확보하세요.',
+  };
+}

@@ -551,6 +551,10 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
     _elapsed += dt;
     _entryCooldown = math.max(0, _entryCooldown - dt);
     _surge = math.max(0, _surge - dt * 2.8);
+    if (game.danmaku.hasExpandedAbyssCurrent) {
+      _ballInside = false;
+      return;
+    }
     if (from == null || ball.body.bodyType != BodyType.dynamic) {
       _ballInside = false;
       return;
@@ -623,7 +627,7 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
 
   @override
   void render(Canvas canvas) {
-    if (!isActive) return;
+    if (!isActive || game.danmaku.hasExpandedAbyssCurrent) return;
     final cycle = _elapsed % 3;
     final warning = cycle > 2.4;
     final warningBlink = warning
