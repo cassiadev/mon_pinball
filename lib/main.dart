@@ -311,7 +311,6 @@ class _PinballHudState extends State<PinballHud> {
     BoxConstraints constraints,
   ) {
     if (!_preparePointerInput()) return;
-    widget.game.recordPlayfieldTouch();
     final width = constraints.maxWidth;
     final action = widget.game.isLauncherTouch(localPosition)
         ? _TouchAction.launcher
@@ -319,6 +318,9 @@ class _PinballHudState extends State<PinballHud> {
         ? _TouchAction.left
         : _TouchAction.right;
 
+    if (!_activeTouches.containsKey(pointer)) {
+      widget.game.beginPlayfieldTouch();
+    }
     _activeTouches[pointer] = action;
     switch (action) {
       case _TouchAction.left:
@@ -353,11 +355,11 @@ class _PinballHudState extends State<PinballHud> {
 
   void _deactivatePointer(int pointer) {
     if (!_preparePointerInput()) return;
-    widget.game.recordPlayfieldTouch();
     final action = _activeTouches.remove(pointer);
     if (action == null) {
       return;
     }
+    widget.game.endPlayfieldTouch();
 
     switch (action) {
       case _TouchAction.left:

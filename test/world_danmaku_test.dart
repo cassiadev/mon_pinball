@@ -167,6 +167,38 @@ void main() {
       expect(game.danmaku.bullets, isEmpty);
       expect(game.danmaku.sparks, isNotEmpty);
     });
+    testWidgets(
+      'lotus scoop hold keeps garden danmaku and magic circle active without flickering',
+      (tester) async {
+        final game = await loadWorld(
+          tester,
+          PinballWorld.garden,
+          configuration: const RunConfiguration(
+            mode: PinballMode.stage,
+            stageIndex: 1,
+            difficulty: PinballDifficulty.hard,
+          ),
+        );
+        final lotus = game.world.children.whereType<GardenLotusScoop>().single;
+        game.releaseLauncher();
+        placeBall(game, Vector2(14, 46), Vector2.zero());
+        for (var frame = 0; frame < 90; frame++) {
+          game.stepEngine();
+        }
+        expect(game.danmaku.magicCircleAlpha, greaterThan(0.85));
+
+        placeBall(game, Vector2(14, 28.1), Vector2(0, 10));
+        game.stepEngine();
+        expect(lotus.isHolding, isTrue);
+        final elapsedAtCatch = game.danmaku.elapsed;
+        for (var frame = 0; frame < 14; frame++) {
+          game.stepEngine();
+          expect(lotus.isHolding, isTrue);
+          expect(game.danmaku.magicCircleAlpha, greaterThan(0.85));
+        }
+        expect(game.danmaku.elapsed, greaterThan(elapsedAtCatch + 0.15));
+      },
+    );
   });
 
   group('Neon City translucent decoys and sentient drones', () {

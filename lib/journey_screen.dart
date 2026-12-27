@@ -519,7 +519,7 @@ class _JourneyHomeState extends State<JourneyHome> {
         PinballDifficulty.easy => PinballStyle.cyan,
         PinballDifficulty.normal => theme.accent,
         PinballDifficulty.hard => PinballStyle.coral,
-        PinballDifficulty.lunatic => const Color(0xFFD65CFF),
+        PinballDifficulty.lunatic => PinballStyle.lunatic,
       },
       label: difficulty.label,
       compact: true,
@@ -574,7 +574,7 @@ class _JourneyHomeState extends State<JourneyHome> {
         ? exposureValue.toStringAsFixed(0)
         : exposureValue.toStringAsFixed(1);
     final accent = _difficulty == PinballDifficulty.lunatic
-        ? const Color(0xFFD65CFF)
+        ? PinballStyle.lunatic
         : theme.accent;
     final hazardTag = !_difficulty.hasDanmaku
         ? _difficulty.danmakuLabel
@@ -1561,7 +1561,7 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
     final resultVisible = _game.stageCleared || _game.hud.value.gameOver;
     if (resultVisible && !_wasResultOverlayVisible) {
       _wasResultOverlayVisible = true;
-      if (_game.hadRecentPlayfieldTouch(const Duration(milliseconds: 500))) {
+      if (_game.hasRecentPlayfieldTouch) {
         _resultTapLockTimer?.cancel();
         if (mounted) setState(() => _resultTapLocked = true);
         _resultTapLockTimer = Timer(const Duration(milliseconds: 550), () {

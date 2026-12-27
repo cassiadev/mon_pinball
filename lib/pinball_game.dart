@@ -161,7 +161,13 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
             : '중앙 전극이 계속 회전합니다. 팔 사이의 빈틈을 노리세요.',
       PinballWorld.abyss =>
         usesSecondaryWorldDevice
-            ? '수문 사이로 공을 보내세요. 중앙 물살은 3초마다 방향이 바뀝니다.'
+            ? switch (configuration?.difficulty) {
+                PinballDifficulty.hard =>
+                  '수문 사이로 공을 보내세요. 대조류는 2.4초마다 방향이 바뀌며 상단 역류가 주기적으로 열립니다.',
+                PinballDifficulty.lunatic =>
+                  '수문 사이로 공을 보내세요. 상·하 2단 대조류가 2초마다 반대로 뒤집힙니다.',
+                _ => '수문 사이로 공을 보내세요. 중앙 물살은 3초마다 방향이 바뀝니다.',
+              }
             : '수문이 좌우로 왕복합니다. 열린 중앙 길과 바깥 통로를 활용하세요.',
     };
     final config = configuration;
@@ -278,19 +284,26 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
   double _hudElapsed = 0;
   double _nudgeCooldown = 0;
   double _previousBallVelocityY = 0;
-  DateTime? _lastPlayfieldTouchAt;
+  int _activePlayfieldTouches = 0;
+  double _recentPlayfieldTouchSeconds = 0;
 
-  /// Records real playfield touch activity so newly displayed result overlays
-  /// can briefly guard against an accidental in-flight flipper tap.
-  void recordPlayfieldTouch() {
-    _lastPlayfieldTouchAt = DateTime.now();
+  static const double _playfieldTouchGuardWindow = 0.5;
+
+  /// Tracks active playfield pointers and recent touch release using game-step
+  /// time so newly displayed result overlays guard against in-flight flipper
+  /// taps (including held flippers) deterministically without wall-clock races.
+  void beginPlayfieldTouch() {
+    _activePlayfieldTouches++;
+    _recentPlayfieldTouchSeconds = _playfieldTouchGuardWindow;
   }
 
-  bool hadRecentPlayfieldTouch(Duration window) {
-    final touchedAt = _lastPlayfieldTouchAt;
-    if (touchedAt == null) return false;
-    return DateTime.now().difference(touchedAt) <= window;
+  void endPlayfieldTouch() {
+    _activePlayfieldTouches = math.max(0, _activePlayfieldTouches - 1);
+    _recentPlayfieldTouchSeconds = _playfieldTouchGuardWindow;
   }
+
+  bool get hasRecentPlayfieldTouch =>
+      _activePlayfieldTouches > 0 || _recentPlayfieldTouchSeconds > 0;
 
   bool get _bossEnabled =>
       configuration == null ||
@@ -342,6 +355,10 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
 
   /// Cancels held controls on pause or navigation without launching the ball.
   void cancelAllInput() {
+    if (_activePlayfieldTouches > 0) {
+      _recentPlayfieldTouchSeconds = _playfieldTouchGuardWindow;
+      _activePlayfieldTouches = 0;
+    }
     _inputEpoch++;
     _isChargingLauncher = false;
     _keyboardLauncherDown = false;
@@ -503,6 +520,14 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
     boss.update(dt);
     _ballSaveRemaining = math.max(0, _ballSaveRemaining - dt);
     _nudgeCooldown = math.max(0, _nudgeCooldown - dt);
+    if (_activePlayfieldTouches > 0) {
+      _recentPlayfieldTouchSeconds = _playfieldTouchGuardWindow;
+    } else if (_recentPlayfieldTouchSeconds > 0) {
+      _recentPlayfieldTouchSeconds = math.max(
+        0,
+        _recentPlayfieldTouchSeconds - dt,
+      );
+    }
     super.update(dt);
     if (configuration != null && _ball.isMounted) {
       if (_canPlay) {
@@ -515,7 +540,8 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
         ballActive:
             _canPlay &&
             _hasLaunchedOnce &&
-            _ball.body.bodyType == BodyType.dynamic,
+            (_ball.body.bodyType == BodyType.dynamic ||
+                _lotusScoop?.isHolding == true),
         ballFrom: from,
         ball: _ball,
         boss: boss,
@@ -954,6 +980,8 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
     _saveAvailable = true;
     _hasLaunchedOnce = false;
     _nudgeCooldown = 0;
+    _activePlayfieldTouches = 0;
+    _recentPlayfieldTouchSeconds = 0;
     setLeftFlipper(false);
     setRightFlipper(false);
     _launcherView.reset();

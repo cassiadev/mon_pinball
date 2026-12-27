@@ -635,4 +635,164 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets(
+    'game over overlay guards retry button right after active playfield input',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JourneyPlayScreen(
+            configuration: const RunConfiguration(
+              mode: PinballMode.arcade,
+              world: PinballWorld.garden,
+              difficulty: PinballDifficulty.normal,
+            ),
+            progress: PinballProgress.memory(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final game = tester
+          .widget<GameWidget<MonPinballGame>>(
+            find.byType(GameWidget<MonPinballGame>),
+          )
+          .game!;
+      await tester.runAsync(() => game.loaded);
+      await tester.pump(const Duration(milliseconds: 16));
+
+      final table = tester.getRect(
+        find.byKey(const ValueKey('pinball-input-surface')),
+      );
+      final ball = game.world.children.whereType<PinballBall>().single;
+      // Drain down to the final ball, then tap the playfield right before the last drain.
+      for (var drain = 0; drain < 12 && !game.hud.value.gameOver; drain++) {
+        if (game.hud.value.lives == 1 && game.ballSaveRemaining == 0) {
+          await tester.tapAt(table.centerRight - const Offset(20, 0));
+          await tester.pump();
+        }
+        game.releaseLauncher();
+        ball.body.setTransform(Vector2(14, 62), 0);
+        ball.body.linearVelocity = Vector2.zero();
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pump();
+      expect(game.hud.value.gameOver, isTrue);
+      expect(find.text('다시 도전'), findsOneWidget);
+
+      await tester.tap(find.text('다시 도전'));
+      await tester.pump();
+      expect(game.hud.value.gameOver, isTrue);
+
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('다시 도전'));
+      await tester.pump();
+      expect(game.hud.value.gameOver, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'clear overlay still guards when clearing while a flipper was held longer than 500ms',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JourneyPlayScreen(
+            configuration: const RunConfiguration(
+              mode: PinballMode.stage,
+              stageIndex: 0,
+              difficulty: PinballDifficulty.normal,
+            ),
+            progress: PinballProgress.memory(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final game = tester
+          .widget<GameWidget<MonPinballGame>>(
+            find.byType(GameWidget<MonPinballGame>),
+          )
+          .game!;
+      await tester.runAsync(() => game.loaded);
+      await tester.pump(const Duration(milliseconds: 16));
+
+      final table = tester.getRect(
+        find.byKey(const ValueKey('pinball-input-surface')),
+      );
+      final hold = await tester.startGesture(
+        table.centerLeft + const Offset(20, 0),
+      );
+      // Hold flipper continuously for > 700ms of game time before stage clear.
+      for (var frame = 0; frame < 45; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(game.hasRecentPlayfieldTouch, isTrue);
+
+      game.addScore(5000, Vector2(14, 22), Colors.amber, '목표 달성');
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump();
+      expect(game.stageCleared, isTrue);
+
+      await hold.up();
+      await tester.pump();
+      await tester.tap(find.text('다음 스테이지'));
+      await tester.pump();
+      expect(game.configuration!.stageIndex, 0);
+
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('다음 스테이지'));
+      await tester.pump();
+      expect(game.configuration!.stageIndex, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'narrow screen and 2x text scaling lay out the four difficulty tiers in a 2x2 grid',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 568));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        MaterialApp(home: JourneyHome(progress: PinballProgress.memory())),
+      );
+      await tester.pump();
+      final easyRect = tester.getRect(
+        find.byKey(const ValueKey('difficulty-easy')),
+      );
+      final normalRect = tester.getRect(
+        find.byKey(const ValueKey('difficulty-normal')),
+      );
+      final hardRect = tester.getRect(
+        find.byKey(const ValueKey('difficulty-hard')),
+      );
+      final lunaticRect = tester.getRect(
+        find.byKey(const ValueKey('difficulty-lunatic')),
+      );
+      expect(easyRect.top, closeTo(normalRect.top, 1.0));
+      expect(hardRect.top, closeTo(lunaticRect.top, 1.0));
+      expect(hardRect.top, greaterThan(easyRect.bottom));
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('difficulty-lunatic')),
+      );
+      await tester.tap(find.byKey(const ValueKey('difficulty-lunatic')));
+      await tester.pump();
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('journey-difficulty-summary')),
+            )
+            .data,
+        contains('탄막 극한'),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
