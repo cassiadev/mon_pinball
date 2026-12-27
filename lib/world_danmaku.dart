@@ -1102,13 +1102,10 @@ class WorldDanmakuController {
     final radius = kind == DanmakuBulletKind.gardenOrb ? 0.34 : 0.48;
     final maxAge = kind == DanmakuBulletKind.gardenOrb ? 8.5 : 9.0;
     for (var i = 0; i < count; i++) {
-      if (_bullets.length >= maxGardenBullets) {
-        _bullets.removeAt(0);
-      }
       final theta = startAngle + i * stepAngle;
       final vx = math.cos(theta) * speed;
       final vy = math.sin(theta) * speed;
-      _bullets.add(
+      _addWorldBullet(
         DanmakuBullet(
           kind: kind,
           x: origin.x + math.cos(theta) * 0.9,
@@ -1122,6 +1119,7 @@ class WorldDanmakuController {
           radialPulse: radialPulse,
           palette: palette,
         ),
+        cap: maxGardenBullets,
       );
     }
   }
@@ -1875,6 +1873,10 @@ class WorldDanmakuController {
                 b.vx += (targetFlow - b.vx) * math.min(1.0, dt * 3.4);
                 if (wallTaper < 0.35) {
                   b.vy = math.min(22.0, b.vy + 5.5 * dt);
+                  // Soft inward eddy curls eggs back into open water instead of
+                  // lingering near the wall edge when pushed by a strong tide.
+                  final inward = (0.35 - wallTaper) / 0.35;
+                  b.vx -= band.direction * inward * 12.0 * band.intensity * dt;
                 }
               }
             }
