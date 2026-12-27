@@ -130,6 +130,7 @@ class DanmakuSpark {
     required this.radius,
     required this.maxAge,
     this.isRing = false,
+    this.isStar = false,
   });
 
   double x;
@@ -140,6 +141,7 @@ class DanmakuSpark {
   final double radius;
   final double maxAge;
   final bool isRing;
+  final bool isStar;
   double age = 0;
 }
 
@@ -172,7 +174,7 @@ class WorldDanmakuController {
   static const int maxGardenBullets = 360;
   static const int maxNeonBullets = 160;
   static const int maxAbyssBullets = 180;
-  static const int maxSparks = 110;
+  static const int maxSparks = 190;
   static const double _whiteGrazeRadius = 1.65;
   static const double _eggPopPadding = 0.38;
   static const double _plungeDragThreshold = 18.0;
@@ -235,6 +237,10 @@ class WorldDanmakuController {
   bool _wasBossAttacking = false;
   double _magicCircleAlpha = 0;
   double _bossAuraAlpha = 0;
+  double _spellBreakFlash = 0;
+  Offset _spellBreakOrigin = const Offset(14, 8.6);
+  Color _spellBreakColor = PinballStyle.gold;
+  bool _spellBreakDefeated = false;
   Vector2 _lastEmitterOrigin = Vector2(14, 10.5);
 
   final List<DanmakuBullet> _bullets = [];
@@ -258,6 +264,10 @@ class WorldDanmakuController {
   double get elapsed => _elapsed;
   double get magicCircleAlpha => _magicCircleAlpha;
   double get bossAuraAlpha => _bossAuraAlpha;
+  double get spellBreakFlash => _spellBreakFlash;
+  Offset get spellBreakOrigin => _spellBreakOrigin;
+  Color get spellBreakColor => _spellBreakColor;
+  bool get spellBreakDefeated => _spellBreakDefeated;
   bool get isBossStage => _bossStage;
   Vector2 get emitterOrigin => _lastEmitterOrigin.clone();
   int get grazeCount => _grazeCount;
@@ -321,6 +331,9 @@ class WorldDanmakuController {
     _wasBossAttacking = false;
     _magicCircleAlpha = 0;
     _bossAuraAlpha = 0;
+    _spellBreakFlash = 0;
+    _spellBreakDefeated = false;
+    _spellBreakOrigin = Offset(14, _bossStage ? 8.6 : 10.5);
     _lastEmitterOrigin = Vector2(14, _bossStage ? 8.6 : 10.5);
     _bullets.clear();
     _drones.clear();
@@ -372,38 +385,101 @@ class WorldDanmakuController {
     }
   }
 
-  /// Shatters all live bullets into celebratory burst sparks (Touhou Spell Break).
-  void triggerSpellBreak({Color? accent}) {
-    if (_bullets.isEmpty && _pendingEggs.isEmpty) return;
-    final stride = math.max(1, (_bullets.length / 36).ceil());
-    for (var i = 0; i < _bullets.length; i += stride) {
-      final b = _bullets[i];
-      final angle = _sampleUnit() * math.pi * 2;
-      final speed = 3.5 + _sampleUnit() * 6.5;
+  /// Shatters all live bullets into celebratory burst sparks and a board-wide
+  /// shockwave radiating from the boss (Touhou Spell Break).
+  void triggerSpellBreak({
+    Color? accent,
+    bool defeated = false,
+    Vector2? origin,
+  }) {
+    if (_bullets.isEmpty && _pendingEggs.isEmpty && !defeated) return;
+    if (defeated) {
+      _wasBossDefeated = true;
+    }
+    final burstOrigin = origin ?? _lastEmitterOrigin;
+    final breakAccent = accent ?? PinballStyle.gold;
+    _spellBreakFlash = 1.0;
+    _spellBreakOrigin = Offset(burstOrigin.x, burstOrigin.y);
+    _spellBreakColor = breakAccent;
+    _spellBreakDefeated = defeated;
+
+    if (_bullets.isNotEmpty) {
+      final stride = math.max(1, (_bullets.length / 44).ceil());
+      var sampleIndex = 0;
+      for (var i = 0; i < _bullets.length; i += stride) {
+        final b = _bullets[i];
+        final bulletColor = _selectBulletSparkColor(b);
+        final dx = b.x - burstOrigin.x;
+        final dy = b.y - burstOrigin.y;
+        final outwardAngle = (dx * dx + dy * dy) > 0.04
+            ? math.atan2(dy, dx)
+            : _sampleUnit() * math.pi * 2;
+        final primaryAngle = outwardAngle + (_sampleUnit() - 0.5) * 0.9;
+        final primarySpeed = 5.5 + _sampleUnit() * 6.8;
+        _addSpark(
+          DanmakuSpark(
+            x: b.x,
+            y: b.y,
+            vx: math.cos(primaryAngle) * primarySpeed,
+            vy: math.sin(primaryAngle) * primarySpeed,
+            color: bulletColor,
+            radius: 0.44 + _sampleUnit() * 0.22,
+            maxAge: 0.54 + _sampleUnit() * 0.24,
+            isStar: true,
+          ),
+        );
+        final secondaryAngle = outwardAngle + (_sampleUnit() - 0.5) * 1.9;
+        final secondarySpeed = 3.2 + _sampleUnit() * 5.2;
+        _addSpark(
+          DanmakuSpark(
+            x: b.x,
+            y: b.y,
+            vx: math.cos(secondaryAngle) * secondarySpeed,
+            vy: math.sin(secondaryAngle) * secondarySpeed,
+            color: sampleIndex.isEven ? PinballStyle.gold : breakAccent,
+            radius: 0.30 + _sampleUnit() * 0.18,
+            maxAge: 0.46 + _sampleUnit() * 0.22,
+            isStar: true,
+          ),
+        );
+        if (sampleIndex.isEven) {
+          _addSpark(
+            DanmakuSpark(
+              x: b.x,
+              y: b.y,
+              vx: 0,
+              vy: 0,
+              color: bulletColor,
+              radius: 1.2 + _sampleUnit() * 0.45,
+              maxAge: 0.34,
+              isRing: true,
+            ),
+          );
+        }
+        sampleIndex++;
+      }
+    }
+
+    // Celebratory radial starburst right at the boss so the eye immediately
+    // ties the cleared board to the shield break or boss defeat.
+    const originRays = 12;
+    for (var i = 0; i < originRays; i++) {
+      final a = (math.pi * 2 * i / originRays) + (_sampleUnit() - 0.5) * 0.18;
+      final speed = (defeated ? 10.5 : 8.5) + _sampleUnit() * 6.5;
       _addSpark(
         DanmakuSpark(
-          x: b.x,
-          y: b.y,
-          vx: math.cos(angle) * speed,
-          vy: math.sin(angle) * speed,
-          color: accent ?? _selectBulletSparkColor(b),
-          radius: 0.24 + _sampleUnit() * 0.22,
-          maxAge: 0.45 + _sampleUnit() * 0.2,
+          x: burstOrigin.x,
+          y: burstOrigin.y,
+          vx: math.cos(a) * speed,
+          vy: math.sin(a) * speed,
+          color: i.isEven ? PinballStyle.gold : breakAccent,
+          radius: 0.52 + _sampleUnit() * 0.22,
+          maxAge: 0.52 + _sampleUnit() * 0.2,
+          isStar: true,
         ),
       );
     }
-    _addSpark(
-      DanmakuSpark(
-        x: _lastEmitterOrigin.x,
-        y: _lastEmitterOrigin.y,
-        vx: 0,
-        vy: 0,
-        color: accent ?? PinballStyle.gold,
-        radius: 5.5,
-        maxAge: 0.42,
-        isRing: true,
-      ),
-    );
+
     _bullets.clear();
     _pendingEggs.clear();
     _waveCooldown = math.max(_waveCooldown, 0.9);
@@ -431,6 +507,9 @@ class WorldDanmakuController {
     final step = math.min(dt, 0.05);
 
     _updateSparks(step);
+    if (_spellBreakFlash > 0) {
+      _spellBreakFlash = math.max(0, _spellBreakFlash - step * 2.0);
+    }
     if (!ballActive) {
       _magicCircleAlpha = math.max(0, _magicCircleAlpha - step * 2.5);
       _bossAuraAlpha = math.max(0, _bossAuraAlpha - step * 2.5);
@@ -461,13 +540,6 @@ class WorldDanmakuController {
         boss.visible &&
         boss.active &&
         boss.shieldState == BossShieldState.attacking;
-    if ((bossExposed && !_wasBossExposed) ||
-        (bossDefeated && !_wasBossDefeated)) {
-      triggerSpellBreak(accent: WorldVisualTheme.of(_world).accent);
-    }
-    _wasBossExposed = bossExposed;
-    _wasBossDefeated = bossDefeated;
-
     final phase = _bossStage && boss.visible
         ? boss.phase
         : (_stageStep >= 1 ? 2 : 1);
@@ -475,6 +547,17 @@ class WorldDanmakuController {
         ? boss.position
         : Vector2(14 + math.sin(_elapsed * 0.45) * 1.4, 10.5);
     _lastEmitterOrigin = emitter;
+
+    if ((bossExposed && !_wasBossExposed) ||
+        (bossDefeated && !_wasBossDefeated)) {
+      triggerSpellBreak(
+        accent: WorldVisualTheme.of(_world).accent,
+        defeated: bossDefeated,
+        origin: emitter,
+      );
+    }
+    _wasBossExposed = bossExposed;
+    _wasBossDefeated = bossDefeated;
 
     final canSpawn = !bossExposed && !bossDefeated;
     final targetCircle =

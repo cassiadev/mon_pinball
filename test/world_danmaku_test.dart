@@ -900,6 +900,28 @@ void main() {
         );
         expect(bossController.bullets, isEmpty);
         expect(bossController.sparks, isNotEmpty);
+        expect(bossController.spellBreakFlash, closeTo(1.0, 1e-6));
+        expect(
+          bossController.sparks.any((s) => s.isStar),
+          isTrue,
+          reason: '${world.name} Spell Break should burst star shards.',
+        );
+        expect(
+          bossController.sparks.any((s) => s.isRing),
+          isTrue,
+          reason: '${world.name} Spell Break should pop local shatter rings.',
+        );
+        // Shockwave flash also decays cleanly even while waiting on the plunger.
+        for (var i = 0; i < 45; i++) {
+          bossController.updateDanmaku(
+            dt: 1 / 60,
+            ballActive: false,
+            ballFrom: null,
+            ball: null,
+            boss: boss,
+          );
+        }
+        expect(bossController.spellBreakFlash, 0);
       }
     });
 

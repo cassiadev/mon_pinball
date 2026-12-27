@@ -848,10 +848,27 @@ class WorldDanmakuLayer extends Component
   }
 }
 
-/// Renders graze, egg-pop, drone-stun, and Spell Break sparks above the ball.
+/// Renders graze, egg-pop, drone-stun, and Spell Break shockwaves & sparks above the ball.
 class DanmakuSparkLayer extends Component
     with HasGameReference<MonPinballGame> {
   DanmakuSparkLayer(this.controller) : super(priority: 85);
+
+  static final Path _starPath = _buildStarPath();
+
+  static Path _buildStarPath() {
+    // Crisp 4-point Touhou sparkle centered at (0, 0) with unit outer radius.
+    const inner = 0.28;
+    return Path()
+      ..moveTo(0, -1)
+      ..lineTo(inner, -inner)
+      ..lineTo(1, 0)
+      ..lineTo(inner, inner)
+      ..lineTo(0, 1)
+      ..lineTo(-inner, inner)
+      ..lineTo(-1, 0)
+      ..lineTo(-inner, -inner)
+      ..close();
+  }
 
   final WorldDanmakuController controller;
   final _fill = Paint();
@@ -859,9 +876,17 @@ class DanmakuSparkLayer extends Component
 
   @override
   void render(Canvas canvas) {
-    if (!controller.isEnabled && controller.sparks.isEmpty) return;
+    final flash = controller.spellBreakFlash;
+    if (!controller.isEnabled && controller.sparks.isEmpty && flash <= 0) {
+      return;
+    }
     canvas.save();
     canvas.clipRRect(MoonlitTable.playfield);
+
+    if (flash > 0.01) {
+      _drawSpellBreakWave(canvas, flash);
+    }
+
     for (final s in controller.sparks) {
       final t = (s.age / s.maxAge).clamp(0.0, 1.0);
       final alpha = (1 - t).clamp(0.0, 1.0);
@@ -869,9 +894,21 @@ class DanmakuSparkLayer extends Component
       final center = Offset(s.x, s.y);
       if (s.isRing) {
         _stroke
-          ..color = s.color.withValues(alpha: alpha * 0.85)
-          ..strokeWidth = 0.08 + (1 - t) * 0.09;
+          ..color = s.color.withValues(alpha: alpha * 0.88)
+          ..strokeWidth = 0.08 + (1 - t) * 0.11;
         canvas.drawCircle(center, 0.25 + s.radius * t, _stroke);
+      } else if (s.isStar) {
+        final size = s.radius * (1 - t * 0.38);
+        canvas.save();
+        canvas.translate(s.x, s.y);
+        canvas.rotate(s.age * 4.5 + s.x * 0.5);
+        canvas.scale(size);
+        _fill.color = s.color.withValues(alpha: alpha * 0.94);
+        canvas.drawPath(_starPath, _fill);
+        canvas.scale(0.5);
+        _fill.color = const Color(0xFFFFFFFF).withValues(alpha: alpha * 0.92);
+        canvas.drawPath(_starPath, _fill);
+        canvas.restore();
       } else {
         _fill.color = s.color.withValues(alpha: alpha * 0.92);
         canvas.drawCircle(center, s.radius * (1 - t * 0.45), _fill);
@@ -880,5 +917,56 @@ class DanmakuSparkLayer extends Component
       }
     }
     canvas.restore();
+  }
+
+  void _drawSpellBreakWave(Canvas canvas, double flash) {
+    final progress = (1 - flash).clamp(0.0, 1.0);
+    final eased = 1 - (1 - progress) * (1 - progress);
+    final origin = controller.spellBreakOrigin;
+    final accent = controller.spellBreakColor;
+    final defeated = controller.spellBreakDefeated;
+
+    // Brief golden-white board wash that ties bullet cancellation to the break.
+    final washAlpha = flash * flash * (defeated ? 0.24 : 0.16);
+    if (washAlpha > 0.005) {
+      _fill.color = PinballStyle.gold.withValues(alpha: washAlpha);
+      canvas.drawRect(MoonlitTable.playfield.outerRect, _fill);
+    }
+
+    // Twin sweeping shockwave rings radiating across the entire table.
+    final outerRadius = 1.4 + eased * (defeated ? 44.0 : 38.0);
+    final innerRadius = 0.9 + eased * (defeated ? 32.0 : 26.5);
+    _stroke
+      ..color = PinballStyle.gold.withValues(alpha: flash * 0.9)
+      ..strokeWidth = 0.10 + flash * 0.34;
+    canvas.drawCircle(origin, outerRadius, _stroke);
+    _stroke
+      ..color = const Color(0xFFFFFFFF).withValues(alpha: flash * 0.85)
+      ..strokeWidth = 0.05 + flash * 0.12;
+    canvas.drawCircle(origin, outerRadius, _stroke);
+    _stroke
+      ..color = accent.withValues(alpha: flash * 0.82)
+      ..strokeWidth = 0.08 + flash * 0.24;
+    canvas.drawCircle(origin, innerRadius, _stroke);
+
+    // Crisp 8-point starburst flash at the boss right as the shield shatters.
+    final burstAlpha = ((flash - 0.22) / 0.78).clamp(0.0, 1.0);
+    if (burstAlpha > 0.01) {
+      final burstScale =
+          (defeated ? 2.8 : 2.2) + (1 - burstAlpha) * (defeated ? 5.6 : 4.2);
+      canvas.save();
+      canvas.translate(origin.dx, origin.dy);
+      canvas.scale(burstScale);
+      _fill.color = accent.withValues(alpha: burstAlpha * 0.65);
+      canvas.drawPath(_starPath, _fill);
+      canvas.rotate(math.pi / 4);
+      canvas.scale(0.76);
+      _fill.color = PinballStyle.gold.withValues(alpha: burstAlpha * 0.82);
+      canvas.drawPath(_starPath, _fill);
+      canvas.scale(0.45);
+      _fill.color = const Color(0xFFFFFFFF).withValues(alpha: burstAlpha * 0.95);
+      canvas.drawPath(_starPath, _fill);
+      canvas.restore();
+    }
   }
 }

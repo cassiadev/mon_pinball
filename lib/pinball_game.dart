@@ -583,6 +583,13 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
         );
         world.add(_damagePopup!);
         if (boss.defeated) {
+          if (danmaku.isEnabled) {
+            danmaku.triggerSpellBreak(
+              accent: WorldVisualTheme.of(currentWorld).accent,
+              defeated: true,
+              origin: boss.position,
+            );
+          }
           if (configuration == null) {
             cancelAllInput();
             _resetBall();
