@@ -52,6 +52,7 @@ class NeonElectrode extends BodyComponent<MonPinballGame> {
       PinballDifficulty.easy => 0.8,
       PinballDifficulty.normal => 0.95,
       PinballDifficulty.hard => 1.1,
+      PinballDifficulty.lunatic => 1.35,
     };
   }
 

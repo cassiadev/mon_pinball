@@ -19,6 +19,7 @@ abstract final class PinballStyle {
   static const gold = Color(0xFFD7B771);
   static const neon = Color(0xFF8E9BFF);
   static const pink = Color(0xFFE77BC8);
+  static const lunatic = Color(0xFFD65CFF);
 
   /// Brand gold tokens shared by primary CTA actions across all worlds.
   static const ctaPrimary = Color(0xFFEAC66F);

@@ -17,6 +17,7 @@ import 'journey_table.dart';
 import 'journey_boss.dart';
 import 'world_obstacles.dart';
 import 'world_devices.dart';
+import 'world_danmaku.dart';
 
 class PinballSnapshot {
   const PinballSnapshot({
@@ -118,6 +119,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
 
   final ValueNotifier<PinballSnapshot> hud;
   final BossEncounter boss = BossEncounter();
+  final WorldDanmakuController danmaku = WorldDanmakuController();
   RunConfiguration? _configuration;
   final PinballProgress? progress;
 
@@ -147,20 +149,31 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
       configuration != null &&
       (configuration!.mode == PinballMode.arcade ||
           configuration!.stageIndex % 3 != 0);
-  String get worldDeviceHint => switch (currentWorld) {
-    PinballWorld.garden =>
-      usesSecondaryWorldDevice
-          ? '꽃잎은 공에 밀려 젖혀지고, 수련은 내려오는 공을 받아 위로 쏩니다.'
-          : '꽃잎은 공에 밀려 젖혀졌다가 돌아옵니다. 통과할 각도를 노리세요.',
-    PinballWorld.neon =>
-      usesSecondaryWorldDevice
-          ? '회전 전극의 틈을 노리세요. 가속 레일은 화살표 방향으로 진입하면 작동합니다.'
-          : '중앙 전극이 계속 회전합니다. 팔 사이의 빈틈을 노리세요.',
-    PinballWorld.abyss =>
-      usesSecondaryWorldDevice
-          ? '수문 사이로 공을 보내세요. 중앙 물살은 3초마다 방향이 바뀝니다.'
-          : '수문이 좌우로 왕복합니다. 열린 중앙 길과 바깥 통로를 활용하세요.',
-  };
+  String get worldDeviceHint {
+    final base = switch (currentWorld) {
+      PinballWorld.garden =>
+        usesSecondaryWorldDevice
+            ? '꽃잎은 공에 밀려 젖혀지고, 수련은 내려오는 공을 받아 위로 쏩니다.'
+            : '꽃잎은 공에 밀려 젖혀졌다가 돌아옵니다. 통과할 각도를 노리세요.',
+      PinballWorld.neon =>
+        usesSecondaryWorldDevice
+            ? '회전 전극의 틈을 노리세요. 가속 레일은 화살표 방향으로 진입하면 작동합니다.'
+            : '중앙 전극이 계속 회전합니다. 팔 사이의 빈틈을 노리세요.',
+      PinballWorld.abyss =>
+        usesSecondaryWorldDevice
+            ? switch (configuration?.difficulty) {
+                PinballDifficulty.hard =>
+                  '수문 사이로 공을 보내세요. 대조류는 2.4초마다 방향이 바뀌며 상단 역류가 주기적으로 열립니다.',
+                PinballDifficulty.lunatic =>
+                  '수문 사이로 공을 보내세요. 상·하 2단 대조류가 2초마다 반대로 뒤집힙니다.',
+                _ => '수문 사이로 공을 보내세요. 중앙 물살은 3초마다 방향이 바뀝니다.',
+              }
+            : '수문이 좌우로 왕복합니다. 열린 중앙 길과 바깥 통로를 활용하세요.',
+    };
+    final config = configuration;
+    if (config == null) return base;
+    return '$base\n${selectDanmakuHint(currentWorld, config.difficulty)}';
+  }
   bool isMissionHitLit(String id) => _missionHits.contains(id);
 
   /// Whether [id] should show a breathing target cue for an active shield or
@@ -271,6 +284,26 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
   double _hudElapsed = 0;
   double _nudgeCooldown = 0;
   double _previousBallVelocityY = 0;
+  int _activePlayfieldTouches = 0;
+  double _recentPlayfieldTouchSeconds = 0;
+
+  static const double _playfieldTouchGuardWindow = 0.5;
+
+  /// Tracks active playfield pointers and recent touch release using game-step
+  /// time so newly displayed result overlays guard against in-flight flipper
+  /// taps (including held flippers) deterministically without wall-clock races.
+  void beginPlayfieldTouch() {
+    _activePlayfieldTouches++;
+    _recentPlayfieldTouchSeconds = _playfieldTouchGuardWindow;
+  }
+
+  void endPlayfieldTouch() {
+    _activePlayfieldTouches = math.max(0, _activePlayfieldTouches - 1);
+    _recentPlayfieldTouchSeconds = _playfieldTouchGuardWindow;
+  }
+
+  bool get hasRecentPlayfieldTouch =>
+      _activePlayfieldTouches > 0 || _recentPlayfieldTouchSeconds > 0;
 
   bool get _bossEnabled =>
       configuration == null ||
@@ -292,8 +325,17 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
       shieldHits: difficulty.shieldHits + world.shieldBonus,
       exposureSeconds: difficulty.exposureSeconds * world.exposureScale,
       attackInterval: difficulty.attackInterval * world.attackScale,
+      emitPetals: !difficulty.hasDanmaku,
     );
     boss.visible = _bossEnabled;
+    danmaku.configure(
+      world: world,
+      difficulty: difficulty,
+      bossStage: _bossEnabled,
+      stageStep: configuration!.mode == PinballMode.arcade
+          ? 2
+          : configuration!.stageIndex % 3,
+    );
   }
 
   void advanceStage() {
@@ -306,6 +348,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
     }
     _configuration = RunConfiguration(
       difficulty: config.difficulty,
+      world: pinballStages[config.stageIndex + 1].world,
       stageIndex: config.stageIndex + 1,
     );
     restartGame();
@@ -313,6 +356,10 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
 
   /// Cancels held controls on pause or navigation without launching the ball.
   void cancelAllInput() {
+    if (_activePlayfieldTouches > 0) {
+      _recentPlayfieldTouchSeconds = _playfieldTouchGuardWindow;
+      _activePlayfieldTouches = 0;
+    }
     _inputEpoch++;
     _isChargingLauncher = false;
     _keyboardLauncherDown = false;
@@ -392,12 +439,24 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
             (configuration == null || currentWorld == PinballWorld.garden),
       ),
     );
-    world.add(BossPetals(boss));
+    world.add(
+      BossPetals(
+        boss,
+        shouldRender: () =>
+            configuration == null || !configuration!.difficulty.hasDanmaku,
+      ),
+    );
     world.add(BossWeakPoint(boss));
     if (configuration != null) {
       world.add(JourneyBoss());
       world.add(JourneyObjectives());
       world.add(EncounterLaneGate());
+      world.addAll([
+        AbyssTidalOverlay(danmaku),
+        NeonDroneLayer(danmaku),
+        WorldDanmakuLayer(danmaku),
+        DanmakuSparkLayer(danmaku),
+      ]);
       if (currentWorld != PinballWorld.garden) {
         _rightEncounterGate = EncounterLaneGate(right: true);
         world.add(_rightEncounterGate!);
@@ -462,11 +521,41 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
     boss.update(dt);
     _ballSaveRemaining = math.max(0, _ballSaveRemaining - dt);
     _nudgeCooldown = math.max(0, _nudgeCooldown - dt);
+    if (_activePlayfieldTouches > 0) {
+      _recentPlayfieldTouchSeconds = _playfieldTouchGuardWindow;
+    } else if (_recentPlayfieldTouchSeconds > 0) {
+      _recentPlayfieldTouchSeconds = math.max(
+        0,
+        _recentPlayfieldTouchSeconds - dt,
+      );
+    }
     super.update(dt);
-    if (configuration != null && _canPlay && _ball.isMounted) {
-      _lotusScoop?.updateBall(_ball, from, dt);
-      _boostRail?.updateBall(_ball, from, dt);
-      _abyssCurrent?.updateBall(_ball, from, dt);
+    if (configuration != null && _ball.isMounted) {
+      if (_canPlay) {
+        _lotusScoop?.updateBall(_ball, from, dt);
+        _boostRail?.updateBall(_ball, from, dt);
+        _abyssCurrent?.updateBall(_ball, from, dt);
+      }
+      danmaku.updateDanmaku(
+        dt: dt,
+        ballActive:
+            _canPlay &&
+            _hasLaunchedOnce &&
+            (_ball.body.bodyType == BodyType.dynamic ||
+                _lotusScoop?.isHolding == true),
+        ballFrom: from,
+        ball: _ball,
+        boss: boss,
+        abyssBaseElapsed: _abyssCurrent?.isActive == true
+            ? _abyssCurrent!.elapsed
+            : null,
+        onDroneHit: (at, points, label) => addBonusScore(
+          points,
+          at,
+          WorldVisualTheme.neon.highlight,
+          label,
+        ),
+      );
     }
     _scorePulses.removeWhere((pulse) => pulse.parent == null);
 
@@ -494,6 +583,13 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
         );
         world.add(_damagePopup!);
         if (boss.defeated) {
+          if (danmaku.isEnabled) {
+            danmaku.triggerSpellBreak(
+              accent: WorldVisualTheme.of(currentWorld).accent,
+              defeated: true,
+              origin: boss.position,
+            );
+          }
           if (configuration == null) {
             cancelAllInput();
             _resetBall();
@@ -574,6 +670,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
         ? 2
         : 1;
     boss.pause();
+    danmaku.releaseForBallReset();
     cancelAllInput();
     _resetBall();
     _status = '스테이지 클리어 · 별 $_stageStars개';
@@ -821,6 +918,27 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
     _emitHud();
   }
 
+  /// Awards non-combo bonus points (e.g., stunning an enemy drone) without
+  /// inflating combo-stage counters.
+  void addBonusScore(int points, Vector2 at, Color color, String reason) {
+    if (!_canPlay || _pendingStageClear || points <= 0) {
+      return;
+    }
+    final awarded = configuration == null ? points : points * 20;
+    _score += awarded;
+    _status = '+$awarded $reason';
+    final pulse = PulseRing(position: at.clone(), color: color);
+    _scorePulses.add(pulse);
+    world.add(pulse);
+    if (configuration?.mode == PinballMode.stage) {
+      final stage = configuration!.stage;
+      if (stage.goal == StageGoal.score && _score >= stage.target) {
+        _pendingStageClear = true;
+      }
+    }
+    _emitHud();
+  }
+
   void _awardScore(int points, Vector2 at, Color color, String reason) {
     _score += points;
     // Every scoring hit counts toward the current ball's combo.
@@ -873,6 +991,8 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
     _saveAvailable = true;
     _hasLaunchedOnce = false;
     _nudgeCooldown = 0;
+    _activePlayfieldTouches = 0;
+    _recentPlayfieldTouchSeconds = 0;
     setLeftFlipper(false);
     setRightFlipper(false);
     _launcherView.reset();
@@ -1033,6 +1153,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
 
   void _drainBall() {
     boss.pause();
+    danmaku.releaseForBallReset();
     _clearCombatEffects();
     _combo = 0;
     cancelAllInput();
@@ -1065,6 +1186,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
 
   void _rearmBall({double impactSpeed = 0}) {
     boss.pause();
+    danmaku.releaseForBallReset();
     _isChargingLauncher = false;
     _launchCharge = 0;
     _launcherView.charge = 0;

@@ -7,9 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 enum PinballMode { stage, arcade }
 
 enum PinballDifficulty {
-  easy('EASY', 5, 2, 8, 12, 12),
-  normal('NORMAL', 3, 3, 5, 9, 7),
-  hard('HARD', 3, 4, 3, 7, 3);
+  easy('EASY', 5, 2, 8, 12, 12, 0, '탄막 없음'),
+  normal('NORMAL', 3, 3, 5, 9, 7, 1, '탄막 입문'),
+  hard('HARD', 3, 4, 3, 7, 3, 2, '탄막 본격'),
+  lunatic('LUNATIC', 3, 5, 2.5, 5.5, 2, 3, '탄막 극한');
 
   const PinballDifficulty(
     this.label,
@@ -18,6 +19,8 @@ enum PinballDifficulty {
     this.exposureSeconds,
     this.attackInterval,
     this.ballSaveSeconds,
+    this.danmakuTier,
+    this.danmakuLabel,
   );
 
   final String label;
@@ -26,6 +29,10 @@ enum PinballDifficulty {
   final double exposureSeconds;
   final double attackInterval;
   final double ballSaveSeconds;
+  final int danmakuTier;
+  final String danmakuLabel;
+
+  bool get hasDanmaku => danmakuTier > 0;
 }
 
 enum PinballWorld {

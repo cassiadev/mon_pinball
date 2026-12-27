@@ -318,6 +318,9 @@ class _PinballHudState extends State<PinballHud> {
         ? _TouchAction.left
         : _TouchAction.right;
 
+    if (!_activeTouches.containsKey(pointer)) {
+      widget.game.beginPlayfieldTouch();
+    }
     _activeTouches[pointer] = action;
     switch (action) {
       case _TouchAction.left:
@@ -356,6 +359,7 @@ class _PinballHudState extends State<PinballHud> {
     if (action == null) {
       return;
     }
+    widget.game.endPlayfieldTouch();
 
     switch (action) {
       case _TouchAction.left:

@@ -37,6 +37,7 @@ class BossEncounter {
   int _health = 16000;
   int _maxHealth = 16000;
   BossPattern _pattern = BossPattern.garden;
+  bool _emitPetals = true;
   int _requiredShieldHits = 0;
   int _shieldCharge = 0;
   double _exposureSeconds = 0;
@@ -199,6 +200,7 @@ class BossEncounter {
     required double attackInterval,
     int maxHealth = 6400,
     BossPattern pattern = BossPattern.garden,
+    bool emitPetals = true,
   }) {
     if (shieldHits <= 0) throw ArgumentError.value(shieldHits, 'shieldHits');
     if (!exposureSeconds.isFinite || exposureSeconds <= 0) {
@@ -214,6 +216,7 @@ class BossEncounter {
     _shieldAttackInterval = attackInterval;
     _maxHealth = maxHealth;
     _pattern = pattern;
+    _emitPetals = emitPetals;
     reset();
   }
 
@@ -365,7 +368,7 @@ class BossEncounter {
   );
 
   void _updatePetals() {
-    if (usesShield && _exposureRemaining > 0) {
+    if (!_emitPetals || (usesShield && _exposureRemaining > 0)) {
       _petals = const [];
       return;
     }

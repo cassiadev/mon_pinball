@@ -73,7 +73,7 @@ void main() {
     );
     final result = await runBalanceEpisode(
       game,
-      policy: BalancePolicy.launchOnly,
+      policy: BalancePolicy.reactive,
       seed: 1009,
       maxSeconds: 90,
     );

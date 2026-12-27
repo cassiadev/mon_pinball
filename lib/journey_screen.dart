@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -511,6 +512,20 @@ class _JourneyHomeState extends State<JourneyHome> {
   }
 
   Widget _buildDifficultySelector(WorldVisualTheme theme) {
+    Widget buildButton(PinballDifficulty difficulty) => _ArcadeSegmentButton(
+      key: ValueKey('difficulty-${difficulty.name}'),
+      selected: _difficulty == difficulty,
+      accent: switch (difficulty) {
+        PinballDifficulty.easy => PinballStyle.cyan,
+        PinballDifficulty.normal => theme.accent,
+        PinballDifficulty.hard => PinballStyle.coral,
+        PinballDifficulty.lunatic => PinballStyle.lunatic,
+      },
+      label: difficulty.label,
+      compact: true,
+      onTap: () => setState(() => _difficulty = difficulty),
+    );
+
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
@@ -518,42 +533,71 @@ class _JourneyHomeState extends State<JourneyHome> {
         borderRadius: BorderRadius.circular(11),
         border: Border.all(color: theme.border.withValues(alpha: 0.8)),
       ),
-      child: Row(
-        children: [
-          for (final difficulty in PinballDifficulty.values)
-            Expanded(
-              child: _ArcadeSegmentButton(
-                key: ValueKey('difficulty-${difficulty.name}'),
-                selected: _difficulty == difficulty,
-                accent: switch (difficulty) {
-                  PinballDifficulty.easy => PinballStyle.cyan,
-                  PinballDifficulty.normal => theme.accent,
-                  PinballDifficulty.hard => PinballStyle.coral,
-                },
-                label: difficulty.label,
-                compact: true,
-                onTap: () => setState(() => _difficulty = difficulty),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final singleRow =
+              constraints.maxWidth >= 300 &&
+              MediaQuery.textScalerOf(context).scale(14) <= 19;
+          if (singleRow) {
+            return Row(
+              children: [
+                for (final difficulty in PinballDifficulty.values)
+                  Expanded(child: buildButton(difficulty)),
+              ],
+            );
+          }
+          return Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(child: buildButton(PinballDifficulty.easy)),
+                  Expanded(child: buildButton(PinballDifficulty.normal)),
+                ],
               ),
-            ),
-        ],
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(child: buildButton(PinballDifficulty.hard)),
+                  Expanded(child: buildButton(PinballDifficulty.lunatic)),
+                ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
   Widget _buildDifficultySummaryStrip(WorldVisualTheme theme) {
-    final exposure = (_difficulty.exposureSeconds * _world.exposureScale)
-        .toStringAsFixed(_world == PinballWorld.garden ? 0 : 1);
+    final exposureValue = _difficulty.exposureSeconds * _world.exposureScale;
+    final exposure = exposureValue == exposureValue.roundToDouble()
+        ? exposureValue.toStringAsFixed(0)
+        : exposureValue.toStringAsFixed(1);
+    final accent = _difficulty == PinballDifficulty.lunatic
+        ? PinballStyle.lunatic
+        : theme.accent;
+    final hazardTag = !_difficulty.hasDanmaku
+        ? _difficulty.danmakuLabel
+        : switch (_world) {
+            PinballWorld.garden => '${_difficulty.danmakuLabel} · 동심원 꽃잎',
+            PinballWorld.neon => '${_difficulty.danmakuLabel} · 투명탄·드론',
+            PinballWorld.abyss => '${_difficulty.danmakuLabel} · 대조류·알 산란',
+          };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: theme.surfaceDeep.withValues(alpha: 0.78),
         borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: theme.border.withValues(alpha: 0.55)),
+        border: Border.all(
+          color: _difficulty == PinballDifficulty.lunatic
+              ? accent.withValues(alpha: 0.65)
+              : theme.border.withValues(alpha: 0.55),
+        ),
       ),
       child: Row(
         children: [
           DiamondOrnament(
-            color: theme.accent,
+            color: accent,
             borderColor: theme.surfaceDeep,
             size: 6,
           ),
@@ -561,7 +605,7 @@ class _JourneyHomeState extends State<JourneyHome> {
           Expanded(
             child: Text(
               '공 ${_difficulty.balls}개 · 방패 ${_difficulty.shieldHits + _world.shieldBonus}회 · '
-              '약점 노출 $exposure초',
+              '약점 노출 $exposure초 · $hazardTag',
               key: const ValueKey('journey-difficulty-summary'),
               style: const TextStyle(
                 fontSize: 11.5,
@@ -758,17 +802,40 @@ class _ArcadeSegmentButton extends StatelessWidget {
                   const SizedBox(width: 7),
                 ],
                 Flexible(
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: compact ? 'Rajdhani' : null,
-                      fontSize: compact ? 14 : 12.5,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      letterSpacing: compact ? 1.4 : 0.2,
-                      color: selected ? PinballStyle.text : PinballStyle.muted,
-                    ),
-                  ),
+                  child: compact
+                      ? FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: 'Rajdhani',
+                              fontSize: 13.5,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              letterSpacing: 1.1,
+                              color: selected
+                                  ? PinballStyle.text
+                                  : PinballStyle.muted,
+                            ),
+                          ),
+                        )
+                      : Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            letterSpacing: 0.2,
+                            color: selected
+                                ? PinballStyle.text
+                                : PinballStyle.muted,
+                          ),
+                        ),
                 ),
               ],
             ),
@@ -1470,23 +1537,54 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
   );
   bool _paused = false;
   bool _allowExit = false;
+  bool _wasResultOverlayVisible = false;
+  bool _resultTapLocked = false;
+  Timer? _resultTapLockTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _game.hud.addListener(_syncResultOverlayGuard);
   }
 
   @override
   void dispose() {
+    _resultTapLockTimer?.cancel();
+    _game.hud.removeListener(_syncResultOverlayGuard);
     WidgetsBinding.instance.removeObserver(this);
     _game.pauseEngine();
     super.dispose();
   }
 
+  void _syncResultOverlayGuard() {
+    final resultVisible = _game.stageCleared || _game.hud.value.gameOver;
+    if (resultVisible && !_wasResultOverlayVisible) {
+      _wasResultOverlayVisible = true;
+      if (_game.hasRecentPlayfieldTouch) {
+        _resultTapLockTimer?.cancel();
+        if (mounted) setState(() => _resultTapLocked = true);
+        _resultTapLockTimer = Timer(const Duration(milliseconds: 550), () {
+          if (mounted) setState(() => _resultTapLocked = false);
+        });
+      }
+    } else if (!resultVisible && _wasResultOverlayVisible) {
+      _wasResultOverlayVisible = false;
+      _resultTapLockTimer?.cancel();
+      if (_resultTapLocked && mounted) {
+        setState(() => _resultTapLocked = false);
+      }
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && !_paused) _pauseRun();
+    if (state != AppLifecycleState.resumed &&
+        !_paused &&
+        !_game.stageCleared &&
+        !_game.hud.value.gameOver) {
+      _pauseRun();
+    }
   }
 
   void _pauseRun() {
@@ -1540,7 +1638,12 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
   Widget build(BuildContext context) => PopScope(
     canPop: _allowExit,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) _pauseRun();
+      if (!didPop &&
+          !_paused &&
+          !_game.stageCleared &&
+          !_game.hud.value.gameOver) {
+        _pauseRun();
+      }
     },
     child: PinballScreen(
       gameFactory: () => _game,
@@ -2471,18 +2574,23 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                           style: FilledButton.styleFrom(
                             backgroundColor: PinballStyle.ctaPrimary,
                             foregroundColor: PinballStyle.ctaForeground,
+                            disabledBackgroundColor: PinballStyle.ctaPrimary
+                                .withValues(alpha: 0.72),
+                            disabledForegroundColor: PinballStyle.ctaForeground,
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: lastStage
-                              ? _leaveRun
-                              : () {
-                                  _game.advanceStage();
-                                  setState(() {});
-                                  _game.resumeEngine();
-                                },
+                          onPressed: _resultTapLocked
+                              ? null
+                              : (lastStage
+                                    ? _leaveRun
+                                    : () {
+                                        _game.advanceStage();
+                                        setState(() {});
+                                        _game.resumeEngine();
+                                      }),
                           icon: lastStage
                               ? const ArcadeSparkIcon(
                                   color: PinballStyle.ctaForeground,
@@ -2503,12 +2611,15 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                           style: FilledButton.styleFrom(
                             backgroundColor: PinballStyle.ctaPrimary,
                             foregroundColor: PinballStyle.ctaForeground,
+                            disabledBackgroundColor: PinballStyle.ctaPrimary
+                                .withValues(alpha: 0.72),
+                            disabledForegroundColor: PinballStyle.ctaForeground,
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: _retryRun,
+                          onPressed: _resultTapLocked ? null : _retryRun,
                           icon: const Icon(Icons.replay_rounded),
                           label: const Text(
                             '다시 도전',
@@ -2528,7 +2639,9 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: _retryRun,
+                          onPressed: (!_paused && _resultTapLocked)
+                              ? null
+                              : _retryRun,
                           child: const Text('처음부터 다시'),
                         ),
                       ],
@@ -2538,7 +2651,9 @@ class _JourneyPlayScreenState extends State<JourneyPlayScreen>
                           style: TextButton.styleFrom(
                             foregroundColor: PinballStyle.muted,
                           ),
-                          onPressed: _leaveRun,
+                          onPressed: (!_paused && _resultTapLocked)
+                              ? null
+                              : _leaveRun,
                           child: const Text('여정으로 돌아가기'),
                         ),
                       ],

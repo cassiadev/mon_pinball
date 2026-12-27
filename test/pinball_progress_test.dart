@@ -250,6 +250,54 @@ void main() {
     expect(progress.findStageStars(0, PinballDifficulty.normal), 2);
     expect(progress.storageError, isNotNull);
   });
+
+  test('lunatic records persist alongside legacy v1 difficulty saves', () async {
+    SharedPreferences.setMockInitialValues({
+      'pinball_progress_v1':
+          '{"version":1,"stages":{"0.easy":{"stars":3,"score":110000}},"arcade":{"garden.hard":{"score":500000,"combo":15}}}',
+    });
+    SharedPreferences.resetStatic();
+    final progress = await PinballProgress.load();
+    expect(progress.storageError, isNull);
+    expect(progress.findStageStars(0, PinballDifficulty.easy), 3);
+    expect(
+      progress.findBestArcadeScore(PinballWorld.garden, PinballDifficulty.hard),
+      500000,
+    );
+
+    await progress.recordStageClear(
+      stageIndex: 0,
+      difficulty: PinballDifficulty.lunatic,
+      stars: 2,
+      score: 260000,
+    );
+    await progress.recordArcade(
+      world: PinballWorld.garden,
+      difficulty: PinballDifficulty.lunatic,
+      score: 777000,
+      combo: 42,
+    );
+
+    SharedPreferences.resetStatic();
+    final restored = await PinballProgress.load();
+    expect(restored.storageError, isNull);
+    expect(restored.findStageStars(0, PinballDifficulty.lunatic), 2);
+    expect(restored.findBestStageScore(0, PinballDifficulty.lunatic), 260000);
+    expect(
+      restored.findBestArcadeScore(
+        PinballWorld.garden,
+        PinballDifficulty.lunatic,
+      ),
+      777000,
+    );
+    expect(
+      restored.findBestArcadeCombo(
+        PinballWorld.garden,
+        PinballDifficulty.lunatic,
+      ),
+      42,
+    );
+  });
 }
 
 class _UnavailableStore extends InMemorySharedPreferencesStore {

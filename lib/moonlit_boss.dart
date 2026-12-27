@@ -230,9 +230,10 @@ class MoonlitBoss extends Component {
 
 /// The petal attack, drawn above the obstacles but below the ball.
 class BossPetals extends Component {
-  BossPetals(this.encounter) : super(priority: 60);
+  BossPetals(this.encounter, {this.shouldRender}) : super(priority: 60);
 
   final BossEncounter encounter;
+  final bool Function()? shouldRender;
 
   static final _shape = Path()
     ..moveTo(0.55, 0)
@@ -260,7 +261,11 @@ class BossPetals extends Component {
 
   @override
   void render(Canvas canvas) {
-    if (!encounter.visible || encounter.pattern != BossPattern.garden) return;
+    if (!encounter.visible ||
+        encounter.pattern != BossPattern.garden ||
+        shouldRender?.call() == false) {
+      return;
+    }
     for (final petal in encounter.petals) {
       // Keep decorative projectiles out of the lower flipper approach.
       if (petal.y > 34) continue;
