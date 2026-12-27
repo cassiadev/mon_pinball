@@ -31,6 +31,20 @@ abstract final class PinballStyle {
     Color(0xFFC59B47),
   ];
 
+  /// High-opacity dark silhouette halo used to separate obstacles from floor art.
+  static const silhouetteHalo = Color(0xE6030714);
+
+  /// Duration in seconds of the visual hit-punch scale pop (`1.0 -> 1.12 -> 1.0`).
+  static const double hitPunchDuration = 0.12;
+
+  /// Computes a smooth render scale pop (`1.0 -> 1.12 -> 1.0`) from normalized
+  /// remaining punch time (`1.0` at impact, `0.0` at rest).
+  static double calculateHitPunchScale(double punchRemaining) {
+    if (punchRemaining <= 0) return 1;
+    final progress = 1 - punchRemaining.clamp(0.0, 1.0);
+    return 1 + 0.12 * math.sin(progress * math.pi);
+  }
+
   static const _goldMetalColors = [
     Color(0xFFFFEAB1),
     Color(0xFFD8BA78),

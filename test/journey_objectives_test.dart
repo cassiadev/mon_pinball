@@ -267,6 +267,65 @@ void main() {
       expect(game.boss.shieldCharge, 0);
     });
   }
+
+  testWidgets('boss shield objective cues clear once weak point is exposed', (
+    tester,
+  ) async {
+    final bossGame = await load(
+      tester,
+      configuration: const RunConfiguration(stageIndex: 2),
+    );
+    bossGame.releaseLauncher();
+    for (final id in [
+      'jewel-left',
+      'jewel-right',
+      'target-0',
+      'target-1',
+      'target-2',
+      'target-3',
+    ]) {
+      expect(bossGame.isActiveObjectiveTarget(id), isTrue, reason: id);
+    }
+    expect(bossGame.isActiveObjectiveTarget('jewel-center'), isFalse);
+    exposeBossWithTargets(bossGame);
+    for (final id in ['jewel-left', 'jewel-right', 'target-0']) {
+      expect(bossGame.isActiveObjectiveTarget(id), isFalse, reason: id);
+    }
+  });
+
+  testWidgets('bloom stage cues highlight only unlit jewels until gate arms', (
+    tester,
+  ) async {
+    final bloomGame = await load(
+      tester,
+      configuration: const RunConfiguration(stageIndex: 1),
+    );
+    bloomGame.releaseLauncher();
+    expect(bloomGame.isActiveObjectiveTarget('jewel-left'), isTrue);
+    expect(bloomGame.isActiveObjectiveTarget('jewel-center'), isTrue);
+    expect(bloomGame.isActiveObjectiveTarget('target-0'), isFalse);
+    scoreHit(bloomGame, 'jewel-left');
+    expect(bloomGame.isActiveObjectiveTarget('jewel-left'), isFalse);
+    expect(bloomGame.isActiveObjectiveTarget('jewel-right'), isTrue);
+    scoreHit(bloomGame, 'jewel-right');
+    scoreHit(bloomGame, 'jewel-center');
+    expect(bloomGame.isActiveObjectiveTarget('jewel-center'), isFalse);
+  });
+
+  testWidgets('targets stage cues highlight only unlit lower targets', (
+    tester,
+  ) async {
+    final targetGame = await load(
+      tester,
+      configuration: const RunConfiguration(stageIndex: 7),
+    );
+    targetGame.releaseLauncher();
+    expect(targetGame.isActiveObjectiveTarget('jewel-left'), isFalse);
+    expect(targetGame.isActiveObjectiveTarget('target-0'), isTrue);
+    scoreHit(targetGame, 'target-0');
+    expect(targetGame.isActiveObjectiveTarget('target-0'), isFalse);
+    expect(targetGame.isActiveObjectiveTarget('target-1'), isTrue);
+  });
 }
 
 PinballBall findBall(MonPinballGame game) =>

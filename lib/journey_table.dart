@@ -335,18 +335,33 @@ class JourneyObjectives extends Component
     with HasGameReference<MonPinballGame> {
   JourneyObjectives() : super(priority: 42);
 
+  static const _targetAngles = [0.42, 0.25, -0.25, -0.42];
+  double _time = 0;
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    _time += dt;
+  }
+
   @override
   void render(Canvas canvas) {
     if (game.configuration == null) return;
     final theme = WorldVisualTheme.of(game.currentWorld);
     final accent = theme.accent;
+    final breath = 0.5 + 0.5 * math.sin(_time * 3.4);
+    final pulseColor = Color.lerp(
+      PinballStyle.gold,
+      Colors.white,
+      0.28 + breath * 0.52,
+    )!;
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.12;
     for (final id in const ['jewel-left', 'jewel-right', 'jewel-center']) {
+      final at = game.findMissionHitPosition(id);
+      final offset = Offset(at.x, at.y);
       if (game.isMissionHitLit(id)) {
-        final at = game.findMissionHitPosition(id);
-        final offset = Offset(at.x, at.y);
         canvas.drawCircle(
           offset,
           2.68,
@@ -361,27 +376,35 @@ class JourneyObjectives extends Component
             ..color = accent
             ..strokeWidth = 0.1,
         );
+      } else if (game.isActiveObjectiveTarget(id)) {
+        _drawJewelObjectivePulse(canvas, offset, pulseColor, breath);
       }
     }
     for (var index = 0; index < 4; index++) {
       final id = 'target-$index';
+      final at = game.findMissionHitPosition(id);
+      final offset = Offset(at.x, at.y);
+      final angle = _targetAngles[index];
       if (game.isMissionHitLit(id)) {
-        final at = game.findMissionHitPosition(id);
-        final offset = Offset(at.x, at.y);
-        canvas.drawCircle(
-          offset,
-          2.05,
+        canvas.save();
+        canvas.translate(offset.dx, offset.dy);
+        canvas.rotate(angle);
+        const litRect = Rect.fromLTRB(-1.76, -0.8, 1.76, 0.8);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(litRect, const Radius.circular(0.28)),
           paint
-            ..color = accent.withValues(alpha: 0.35)
-            ..strokeWidth = 0.18,
+            ..color = accent.withValues(alpha: 0.34)
+            ..strokeWidth = 0.2,
         );
-        canvas.drawCircle(
-          offset,
-          1.9,
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(litRect, const Radius.circular(0.28)),
           paint
             ..color = accent
             ..strokeWidth = 0.1,
         );
+        canvas.restore();
+      } else if (game.isActiveObjectiveTarget(id)) {
+        _drawTargetObjectivePulse(canvas, offset, angle, pulseColor, breath);
       }
     }
     if (!game.isGateMission) return;
@@ -395,6 +418,97 @@ class JourneyObjectives extends Component
       color,
       size: 0.65,
     );
+  }
+
+  void _drawJewelObjectivePulse(
+    Canvas canvas,
+    Offset center,
+    Color color,
+    double breath,
+  ) {
+    final radius = 2.56 + breath * 0.22;
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = color.withValues(alpha: 0.18 + breath * 0.22)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.26,
+    );
+    final bracket = Paint()
+      ..color = color.withValues(alpha: 0.65 + breath * 0.33)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.115
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 4; i++) {
+      final start = i * math.pi / 2 + 0.32;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        start,
+        math.pi / 2 - 0.64,
+        false,
+        bracket,
+      );
+      final glintAngle = math.pi / 4 + i * math.pi / 2;
+      final glint =
+          center +
+          Offset(math.cos(glintAngle), math.sin(glintAngle)) * (radius + 0.08);
+      _drawDiamond(
+        canvas,
+        glint,
+        0.16 + breath * 0.07,
+        Colors.white.withValues(alpha: 0.65 + breath * 0.35),
+      );
+    }
+  }
+
+  void _drawTargetObjectivePulse(
+    Canvas canvas,
+    Offset center,
+    double angle,
+    Color color,
+    double breath,
+  ) {
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(angle);
+    final hw = 1.78 + breath * 0.14;
+    final hh = 0.8 + breath * 0.1;
+    final rect = Rect.fromLTRB(-hw, -hh, hw, hh);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(0.28)),
+      Paint()
+        ..color = color.withValues(alpha: 0.18 + breath * 0.24)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.22,
+    );
+    final bracket = Paint()
+      ..color = color.withValues(alpha: 0.68 + breath * 0.3)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.11
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    const armX = 0.56;
+    const armY = 0.36;
+    for (final sx in const [-1.0, 1.0]) {
+      for (final sy in const [-1.0, 1.0]) {
+        final corner = Offset(sx * hw, sy * hh);
+        canvas.drawPath(
+          Path()
+            ..moveTo(corner.dx - sx * armX, corner.dy)
+            ..lineTo(corner.dx, corner.dy)
+            ..lineTo(corner.dx, corner.dy - sy * armY),
+          bracket,
+        );
+        _drawDiamond(
+          canvas,
+          corner,
+          0.12 + breath * 0.05,
+          Colors.white.withValues(alpha: 0.65 + breath * 0.35),
+        );
+      }
+    }
+    canvas.restore();
   }
 
   void _drawGatePortal(

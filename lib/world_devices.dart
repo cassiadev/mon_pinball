@@ -81,22 +81,38 @@ class GardenPetalFlap extends BodyComponent<MonPinballGame> {
     const bounds = Rect.fromLTRB(-1.75, -0.28, 1.75, 0.28);
     final capsule = RRect.fromRectAndRadius(bounds, const Radius.circular(0.28));
     canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        bounds.inflate(0.16),
+        const Radius.circular(0.4),
+      ),
+      Paint()..color = PinballStyle.silhouetteHalo,
+    );
+    canvas.drawRRect(
       capsule.shift(const Offset(0, 0.14)),
       Paint()..color = const Color(0xCC020612),
     );
     canvas.drawRRect(
       capsule,
-      PinballStyle.createLensPaint(bounds, const Color(0xFF6CD3B5), 0.1),
+      PinballStyle.createLensPaint(bounds, const Color(0xFF7CF5CE), 0.22),
+    );
+    canvas.drawLine(
+      const Offset(-1.35, -0.14),
+      const Offset(1.35, -0.14),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.6)
+        ..strokeWidth = 0.065
+        ..strokeCap = StrokeCap.round,
     );
     canvas.drawRRect(
       capsule,
-      PinballStyle.createMetalPaint(bounds)
+      Paint()
+        ..color = const Color(0xFFFFF1C2)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.07,
+        ..strokeWidth = 0.09,
     );
     final vein = Paint()
-      ..color = const Color(0xFF1F504C)
-      ..strokeWidth = 0.055;
+      ..color = const Color(0xFF144740)
+      ..strokeWidth = 0.06;
     canvas.drawLine(const Offset(-1.55, 0), const Offset(1.55, 0), vein);
     for (final x in [-1.1, -0.6, 0.6, 1.1]) {
       canvas.drawLine(Offset(x, 0), Offset(x + 0.2, -0.18), vein);
@@ -104,15 +120,15 @@ class GardenPetalFlap extends BodyComponent<MonPinballGame> {
     }
     canvas.drawCircle(
       Offset.zero,
-      0.3,
+      0.33,
       PinballStyle.createMetalPaint(
-        Rect.fromCircle(center: Offset.zero, radius: 0.3),
+        Rect.fromCircle(center: Offset.zero, radius: 0.33),
       ),
     );
     canvas.drawCircle(
       Offset.zero,
-      0.13,
-      Paint()..color = const Color(0xFF1E3738),
+      0.16,
+      Paint()..color = const Color(0xFFFFE7A3),
     );
   }
 

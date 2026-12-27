@@ -310,6 +310,77 @@ void main() {
       );
     }
   }
+
+  testWidgets(
+    'bumper, target, and slingshot scale punch peaks near 1.12 over 0.12s without altering fixtures',
+    (tester) async {
+      final game = await loadWorld(tester, PinballWorld.neon);
+      final bumper = game.world.children
+          .whereType<Bumper>()
+          .firstWhere((b) => b.missionId == 'jewel-left');
+      final target = game.world.children
+          .whereType<DropTarget>()
+          .firstWhere((t) => t.missionId == 'target-0');
+      final slingshot = game.world.children.whereType<Slingshot>().first;
+
+      final originalBumperRadius =
+          (bumper.body.fixtures.single.shape as CircleShape).radius;
+      expect(bumper.hitPunchScale, 1.0);
+      expect(target.hitPunchScale, 1.0);
+      expect(slingshot.hitPunchScale, 1.0);
+
+      // Strike the upper-left bumper.
+      placeBall(
+        game,
+        bumper.bumperCenter -
+            Vector2(0, bumper.radius + PinballBall.radius + 0.3),
+        Vector2(0, 20),
+      );
+      for (var frame = 0; frame < 6 && bumper.hitPunchScale == 1.0; frame++) {
+        game.stepEngine();
+      }
+      var peak = bumper.hitPunchScale;
+      for (var frame = 0; frame < 6; frame++) {
+        game.stepEngine();
+        if (bumper.hitPunchScale > peak) peak = bumper.hitPunchScale;
+      }
+      expect(peak, inInclusiveRange(1.09, 1.1201));
+      expect(
+        (bumper.body.fixtures.single.shape as CircleShape).radius,
+        originalBumperRadius,
+      );
+      for (var frame = 0; frame < 10; frame++) {
+        game.stepEngine();
+      }
+      expect(bumper.hitPunchScale, 1.0);
+
+      // Strike a lower target.
+      placeBall(game, target.position - Vector2(0, 1.3), Vector2(0, 20));
+      for (var frame = 0; frame < 6 && target.hitPunchScale == 1.0; frame++) {
+        game.stepEngine();
+      }
+      expect(target.hitPunchScale, greaterThan(1.02));
+      for (var frame = 0; frame < 12; frame++) {
+        game.stepEngine();
+      }
+      expect(target.hitPunchScale, 1.0);
+
+      // Strike the upper-left slingshot.
+      placeBall(game, Vector2(5.5, 19.2), Vector2(-6, 18));
+      for (
+        var frame = 0;
+        frame < 8 && slingshot.hitPunchScale == 1.0;
+        frame++
+      ) {
+        game.stepEngine();
+      }
+      expect(slingshot.hitPunchScale, greaterThan(1.02));
+      for (var frame = 0; frame < 12; frame++) {
+        game.stepEngine();
+      }
+      expect(slingshot.hitPunchScale, 1.0);
+    },
+  );
 }
 
 Future<MonPinballGame> loadWorld(
