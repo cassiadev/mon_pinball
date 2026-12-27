@@ -82,7 +82,6 @@ class NeonSentinelDrone {
   double orbitPhase;
   double lookAngle = math.pi / 2;
   NeonDroneState state = NeonDroneState.patrol;
-  double stateTimer = 0;
   double fireCooldown = 1.6;
   double stunRemaining = 0;
   double hitCooldown = 0;
@@ -187,6 +186,27 @@ class WorldDanmakuController {
     (19.0, 24.4, 1.25),
     (14.0, 36.8, 2.5),
   ];
+
+  // Obstacles Neon sentinel drones steer clear of so they never overlap
+  // bumpers, the rotating electrode, upper slingshot, or lower targets.
+  static const _neonDroneAvoidCircles = [
+    (8.6, 13.6, 2.2),
+    (19.2, 15.6, 2.2),
+    (14.0, 20.5, 2.2),
+    (9.0, 24.4, 1.25),
+    (19.0, 24.4, 1.25),
+    (14.0, 36.8, 2.5),
+    (14.0, 28.8, 3.6), // NeonElectrode rotating arms
+    (4.7, 21.4, 1.95), // Upper-left slingshot
+    (5.25, 39.3, 1.45), // target-0
+    (9.9, 40.85, 1.45), // target-1
+    (18.1, 40.85, 1.45), // target-2
+    (22.75, 39.3, 1.45), // target-3
+  ];
+
+  static const _neonRailStart = (21.5, 36.2);
+  static const _neonRailEnd = (19.1, 32.6);
+  static const double _neonRailAvoidRadius = 0.95;
 
   static const _abyssVirtualBumpers = [
     (8.2, 15.0, 2.2),
@@ -309,7 +329,7 @@ class WorldDanmakuController {
     for (final b in _bullets) {
       if (b.dissipating) continue;
       b.dissipating = true;
-      final fadeLife = 0.72 + _nextUnit() * 0.42;
+      final fadeLife = 0.72 + _sampleUnit() * 0.42;
       b.maxAge = math.min(b.maxAge, b.age + fadeLife);
       switch (b.kind) {
         case DanmakuBulletKind.gardenPetal:
@@ -317,18 +337,18 @@ class WorldDanmakuController {
           final dx = b.x - _lastEmitterOrigin.x;
           final dy = b.y - _lastEmitterOrigin.y;
           final dist = math.sqrt(dx * dx + dy * dy);
-          final nx = dist > 0.1 ? dx / dist : (_nextUnit() - 0.5);
+          final nx = dist > 0.1 ? dx / dist : (_sampleUnit() - 0.5);
           final ny = dist > 0.1 ? dy / dist : 1.0;
-          b.vx = b.vx * 0.65 + nx * (2.6 + _nextUnit() * 2.4);
-          b.vy = b.vy * 0.65 + ny * (2.6 + _nextUnit() * 2.4);
+          b.vx = b.vx * 0.65 + nx * (2.6 + _sampleUnit() * 2.4);
+          b.vy = b.vy * 0.65 + ny * (2.6 + _sampleUnit() * 2.4);
         case DanmakuBulletKind.neonDecoy:
         case DanmakuBulletKind.neonLaser:
-          b.vx = b.vx * 0.55 + (_nextUnit() - 0.5) * 5.0;
-          b.vy = b.vy * 0.35 - 1.2 + (_nextUnit() - 0.5) * 3.0;
+          b.vx = b.vx * 0.55 + (_sampleUnit() - 0.5) * 5.0;
+          b.vy = b.vy * 0.35 - 1.2 + (_sampleUnit() - 0.5) * 3.0;
         case DanmakuBulletKind.abyssEgg:
         case DanmakuBulletKind.abyssPearl:
-          b.vx = b.vx * 0.5 + (_nextUnit() - 0.5) * 3.8;
-          b.vy = -2.2 - _nextUnit() * 2.6;
+          b.vx = b.vx * 0.5 + (_sampleUnit() - 0.5) * 3.8;
+          b.vy = -2.2 - _sampleUnit() * 2.6;
       }
     }
 
@@ -352,8 +372,8 @@ class WorldDanmakuController {
     final stride = math.max(1, (_bullets.length / 36).ceil());
     for (var i = 0; i < _bullets.length; i += stride) {
       final b = _bullets[i];
-      final angle = _nextUnit() * math.pi * 2;
-      final speed = 3.5 + _nextUnit() * 6.5;
+      final angle = _sampleUnit() * math.pi * 2;
+      final speed = 3.5 + _sampleUnit() * 6.5;
       _addSpark(
         DanmakuSpark(
           x: b.x,
@@ -361,8 +381,8 @@ class WorldDanmakuController {
           vx: math.cos(angle) * speed,
           vy: math.sin(angle) * speed,
           color: accent ?? _selectBulletSparkColor(b),
-          radius: 0.24 + _nextUnit() * 0.22,
-          maxAge: 0.45 + _nextUnit() * 0.2,
+          radius: 0.24 + _sampleUnit() * 0.22,
+          maxAge: 0.45 + _sampleUnit() * 0.2,
         ),
       );
     }
@@ -482,10 +502,12 @@ class WorldDanmakuController {
       2 => 2,
       _ => 3,
     };
+    // Open mid-table corridors clear of bumpers, the rotating electrode,
+    // upper slingshot, boost rail, and lower drop targets.
     const anchors = [
-      (14.0, 25.4),
-      (7.4, 32.0),
-      (20.2, 32.0),
+      (8.2, 31.2),
+      (19.6, 28.2),
+      (19.0, 20.6),
     ];
     for (var i = 0; i < count; i++) {
       final (ax, ay) = anchors[i];
@@ -636,6 +658,7 @@ class WorldDanmakuController {
                 palette: side < 0 ? 0 : 1,
               ),
               cap: maxNeonBullets,
+              kindCap: _selectBossExtraCap(tier),
             );
           }
           _addSpark(
@@ -670,6 +693,7 @@ class WorldDanmakuController {
                 palette: 2,
               ),
               cap: maxNeonBullets,
+              kindCap: _selectBossExtraCap(tier),
             );
           }
         }
@@ -703,6 +727,7 @@ class WorldDanmakuController {
               palette: (i + _bossWaveIndex) % 3,
             ),
             cap: maxAbyssBullets,
+            kindCap: _selectBossExtraCap(tier),
           );
         }
         if (tier >= 2 || phase >= 2) {
@@ -731,6 +756,7 @@ class WorldDanmakuController {
                   palette: 1,
                 ),
                 cap: maxAbyssBullets,
+                kindCap: _selectBossExtraCap(tier),
               );
             }
           }
@@ -783,6 +809,7 @@ class WorldDanmakuController {
               palette: i % 3,
             ),
             cap: maxNeonBullets,
+            kindCap: _selectBossExtraCap(tier),
           );
         }
         final decoys = 2 + tier * 2;
@@ -793,15 +820,16 @@ class WorldDanmakuController {
               kind: DanmakuBulletKind.neonDecoy,
               x: (origin.x + side * 5.2).clamp(2.8, 22.8),
               y: origin.y + 0.5,
-              vx: side * (4.0 + _nextUnit() * 6.0),
-              vy: 5.0 + _nextUnit() * 6.0,
+              vx: side * (4.0 + _sampleUnit() * 6.0),
+              vy: 5.0 + _sampleUnit() * 6.0,
               angle: math.pi / 2,
-              radius: 0.65 + _nextUnit() * 0.05,
+              radius: 0.65 + _sampleUnit() * 0.05,
               maxAge: 7.0,
-              wobblePhase: _nextUnit() * math.pi * 2,
+              wobblePhase: _sampleUnit() * math.pi * 2,
               palette: i % 3,
             ),
             cap: maxNeonBullets,
+            kindCap: _selectNeonDecoyCap(),
           );
         }
       case PinballWorld.abyss:
@@ -823,15 +851,61 @@ class WorldDanmakuController {
               palette: 2,
             ),
             cap: maxAbyssBullets,
+            kindCap: _selectBossExtraCap(tier),
           );
         }
         _spawnAbyssEggClutchWave(origin, phase);
     }
   }
 
-  void _addWorldBullet(DanmakuBullet bullet, {required int cap}) {
+  int _selectNeonDecoyCap() => switch (_difficulty.danmakuTier) {
+    1 => _bossStage ? 18 : 12,
+    2 => _bossStage ? 44 : 30,
+    _ => _bossStage ? 92 : 64,
+  };
+
+  int _selectAbyssEggCap() => switch (_difficulty.danmakuTier) {
+    1 => _bossStage ? 24 : 16,
+    2 => _bossStage ? 58 : 40,
+    _ => _bossStage ? 115 : 80,
+  };
+
+  int _selectBossExtraCap(int tier) => switch (tier) {
+    1 => 36,
+    2 => 64,
+    _ => 96,
+  };
+
+  void _addWorldBullet(
+    DanmakuBullet bullet, {
+    required int cap,
+    int? kindCap,
+  }) {
+    if (kindCap != null) {
+      var kindCount = 0;
+      var oldestKindIndex = -1;
+      var oldestDissipatingKindIndex = -1;
+      for (var i = 0; i < _bullets.length; i++) {
+        final existing = _bullets[i];
+        if (existing.kind != bullet.kind) continue;
+        kindCount++;
+        if (oldestKindIndex == -1) oldestKindIndex = i;
+        if (existing.dissipating && oldestDissipatingKindIndex == -1) {
+          oldestDissipatingKindIndex = i;
+        }
+      }
+      if (kindCount >= kindCap) {
+        final dropIndex = oldestDissipatingKindIndex != -1
+            ? oldestDissipatingKindIndex
+            : oldestKindIndex;
+        if (dropIndex != -1) {
+          _bullets.removeAt(dropIndex);
+        }
+      }
+    }
     if (_bullets.length >= cap) {
-      _bullets.removeAt(0);
+      final dropIndex = _bullets.indexWhere((b) => b.dissipating);
+      _bullets.removeAt(dropIndex != -1 ? dropIndex : 0);
     }
     _bullets.add(bullet);
   }
@@ -1001,11 +1075,7 @@ class WorldDanmakuController {
   void _spawnNeonDecoyWave(Vector2 origin, int phase) {
     final tier = _difficulty.danmakuTier;
     final stageSlowdown = _bossStage ? 1.0 : 1.35;
-    final cap = switch (tier) {
-      1 => _bossStage ? 18 : 12,
-      2 => _bossStage ? 44 : 30,
-      _ => _bossStage ? 92 : 64,
-    };
+    final decoyCap = _selectNeonDecoyCap();
     final burstCount = switch (tier) {
       1 => 2 + (phase >= 2 ? 1 : 0),
       2 => 4 + phase,
@@ -1013,16 +1083,13 @@ class WorldDanmakuController {
     };
 
     for (var i = 0; i < burstCount; i++) {
-      if (_bullets.length >= math.min(cap, maxNeonBullets)) {
-        _bullets.removeAt(0);
-      }
       final spread = burstCount <= 1 ? 0.0 : (i / (burstCount - 1) - 0.5) * 2;
-      final spawnX = (origin.x + spread * 6.8 + (_nextUnit() - 0.5) * 2.4)
+      final spawnX = (origin.x + spread * 6.8 + (_sampleUnit() - 0.5) * 2.4)
           .clamp(2.8, 22.8);
-      final spawnY = (origin.y + 1.4 + _nextUnit() * 1.8).clamp(5.0, 16.0);
-      final vx = spread * (7.5 + tier * 2.2) + (_nextUnit() - 0.5) * 9.0;
-      final vy = 3.5 + _nextUnit() * (6.0 + tier * 2.5);
-      _bullets.add(
+      final spawnY = (origin.y + 1.4 + _sampleUnit() * 1.8).clamp(5.0, 16.0);
+      final vx = spread * (7.5 + tier * 2.2) + (_sampleUnit() - 0.5) * 9.0;
+      final vy = 3.5 + _sampleUnit() * (6.0 + tier * 2.5);
+      _addWorldBullet(
         DanmakuBullet(
           kind: DanmakuBulletKind.neonDecoy,
           x: spawnX,
@@ -1030,11 +1097,13 @@ class WorldDanmakuController {
           vx: vx,
           vy: vy,
           angle: math.atan2(vy, vx),
-          radius: 0.63 + _nextUnit() * 0.07,
+          radius: 0.63 + _sampleUnit() * 0.07,
           maxAge: 7.5,
-          wobblePhase: _nextUnit() * math.pi * 2,
+          wobblePhase: _sampleUnit() * math.pi * 2,
           palette: (_waveIndex + i) % 3,
         ),
+        cap: maxNeonBullets,
+        kindCap: decoyCap,
       );
     }
 
@@ -1058,19 +1127,20 @@ class WorldDanmakuController {
       final side = ventCount == 1
           ? (_waveIndex.isEven ? -1.0 : 1.0)
           : (vent == 0 ? -1.0 : 1.0);
-      final ventX = (origin.x + side * (4.4 + _nextUnit() * 2.6)).clamp(
+      final ventX = (origin.x + side * (4.4 + _sampleUnit() * 2.6)).clamp(
         3.2,
         22.2,
       );
-      final ventY = (origin.y + 2.4 + _nextUnit() * 1.6).clamp(7.0, 15.0);
+      final ventY = (origin.y + 2.4 + _sampleUnit() * 1.6).clamp(7.0, 15.0);
       final perVent = (clutchSize / ventCount).ceil();
       for (var i = 0; i < perVent; i++) {
         _pendingEggs.add(
           _PendingEggSpawn(
-            delay: i * 0.055 + _nextUnit() * 0.03,
-            originX: ventX + (_nextUnit() - 0.5) * 1.4,
-            originY: ventY + (_nextUnit() - 0.5) * 0.7,
-            driftX: side * (1.2 + _nextUnit() * 3.0) + (_nextUnit() - 0.5) * 4,
+            delay: i * 0.055 + _sampleUnit() * 0.03,
+            originX: ventX + (_sampleUnit() - 0.5) * 1.4,
+            originY: ventY + (_sampleUnit() - 0.5) * 0.7,
+            driftX: side * (1.2 + _sampleUnit() * 3.0) +
+                (_sampleUnit() - 0.5) * 4,
             palette: (_waveIndex + i + vent) % 3,
           ),
         );
@@ -1086,32 +1156,27 @@ class WorldDanmakuController {
 
   void _updatePendingEggs(double dt) {
     if (_pendingEggs.isEmpty) return;
-    final cap = switch (_difficulty.danmakuTier) {
-      1 => _bossStage ? 24 : 16,
-      2 => _bossStage ? 58 : 40,
-      _ => _bossStage ? 115 : 80,
-    };
+    final eggCap = _selectAbyssEggCap();
     for (var i = _pendingEggs.length - 1; i >= 0; i--) {
       final pending = _pendingEggs[i];
       pending.delay -= dt;
       if (pending.delay > 0) continue;
       _pendingEggs.removeAt(i);
-      if (_bullets.length >= math.min(cap, maxAbyssBullets)) {
-        _bullets.removeAt(0);
-      }
-      _bullets.add(
+      _addWorldBullet(
         DanmakuBullet(
           kind: DanmakuBulletKind.abyssEgg,
           x: pending.originX.clamp(2.4, 23.0),
           y: pending.originY,
           vx: pending.driftX,
-          vy: 1.8 + _nextUnit() * 3.2,
+          vy: 1.8 + _sampleUnit() * 3.2,
           angle: 0,
-          radius: 0.59 + _nextUnit() * 0.1,
+          radius: 0.59 + _sampleUnit() * 0.1,
           maxAge: 9.0,
-          wobblePhase: _nextUnit() * math.pi * 2,
+          wobblePhase: _sampleUnit() * math.pi * 2,
           palette: pending.palette,
         ),
+        cap: maxAbyssBullets,
+        kindCap: eggCap,
       );
     }
   }
@@ -1125,13 +1190,10 @@ class WorldDanmakuController {
     void Function(Vector2 at, int points, String label)? onDroneHit,
   }) {
     final tier = _difficulty.danmakuTier;
+    final stageSlowdown = _bossStage ? 1.0 : 1.35;
     final ballPos = ball?.position;
     final ballVel = ball?.body.linearVelocity;
-    final cap = switch (tier) {
-      1 => 18,
-      2 => 44,
-      _ => 92,
-    };
+    final decoyCap = _selectNeonDecoyCap();
 
     for (final drone in _drones) {
       drone.flash = math.max(0, drone.flash - dt * 3.5);
@@ -1151,6 +1213,7 @@ class WorldDanmakuController {
           NeonSentinelDrone.minY,
           NeonSentinelDrone.maxY,
         );
+        _pushDroneOutOfObstacles(drone);
         drone.lookAngle += dt * 11;
         if (drone.stunRemaining == 0) {
           drone.state = NeonDroneState.patrol;
@@ -1243,6 +1306,8 @@ class WorldDanmakuController {
         }
       }
 
+      _steerDroneAroundObstacles(drone, dt);
+
       final speed = math.sqrt(drone.vx * drone.vx + drone.vy * drone.vy);
       if (speed > maxSpeed) {
         drone.vx = drone.vx / speed * maxSpeed;
@@ -1257,6 +1322,7 @@ class WorldDanmakuController {
         NeonSentinelDrone.minY,
         NeonSentinelDrone.maxY,
       );
+      _pushDroneOutOfObstacles(drone);
 
       // Autonomous decoy emission from active drones on Hard / Lunatic (or Normal phase 2+).
       if (canFire && (tier >= 2 || phase >= 2)) {
@@ -1264,13 +1330,10 @@ class WorldDanmakuController {
         if (drone.fireCooldown <= 0) {
           final shots = tier >= 3 ? 2 : 1;
           for (var s = 0; s < shots; s++) {
-            if (_bullets.length >= math.min(cap, maxNeonBullets)) {
-              _bullets.removeAt(0);
-            }
             final aim =
                 drone.lookAngle + (s - (shots - 1) * 0.5) * 0.42;
             final launchSpeed = 11.0 + tier * 2.5;
-            _bullets.add(
+            _addWorldBullet(
               DanmakuBullet(
                 kind: DanmakuBulletKind.neonDecoy,
                 x: drone.x + math.cos(aim) * 1.1,
@@ -1278,19 +1341,23 @@ class WorldDanmakuController {
                 vx: math.cos(aim) * launchSpeed,
                 vy: math.sin(aim) * launchSpeed,
                 angle: aim,
-                radius: 0.64 + _nextUnit() * 0.06,
+                radius: 0.64 + _sampleUnit() * 0.06,
                 maxAge: 6.2,
-                wobblePhase: _nextUnit() * math.pi * 2,
+                wobblePhase: _sampleUnit() * math.pi * 2,
                 palette: drone.id % 3,
               ),
+              cap: maxNeonBullets,
+              kindCap: decoyCap,
             );
           }
           drone.flash = 0.55;
-          drone.fireCooldown = switch (tier) {
-            1 => 3.4,
-            2 => 2.2,
-            _ => 1.35,
-          };
+          drone.fireCooldown =
+              (switch (tier) {
+                1 => 3.4,
+                2 => 2.2,
+                _ => 1.35,
+              }) *
+              stageSlowdown;
         }
       }
 
@@ -1301,16 +1368,14 @@ class WorldDanmakuController {
           drone.hitCooldown <= 0) {
         final dronePos = Vector2(drone.x, drone.y);
         final hitReach = NeonSentinelDrone.radius + PinballBall.radius;
-        final seg = ball.position - ballFrom;
-        final t = seg.length2 == 0
-            ? 0.0
-            : ((dronePos - ballFrom).dot(seg) / seg.length2).clamp(0.0, 1.0);
-        final closest = ballFrom + seg * t;
-        final offset = closest - dronePos;
-        if (offset.length2 <= hitReach * hitReach) {
-          final normal = offset.length2 > 1e-4
-              ? offset.normalized()
-              : Vector2(drone.x < 14 ? 0.6 : -0.6, 0.8).normalized();
+        final contactNormal = _findSweptCircleContactNormal(
+          ballFrom,
+          ball.position,
+          dronePos,
+          hitReach,
+        );
+        if (contactNormal != null) {
+          final normal = contactNormal;
           final v = ball.body.linearVelocity;
           final inward = v.dot(normal);
           var reflected = inward < 0 ? v - normal * (1.45 * inward) : v.clone();
@@ -1353,7 +1418,7 @@ class WorldDanmakuController {
             ),
           );
           for (var k = 0; k < 6; k++) {
-            final a = k * math.pi / 3 + _nextUnit() * 0.3;
+            final a = k * math.pi / 3 + _sampleUnit() * 0.3;
             _addSpark(
               DanmakuSpark(
                 x: drone.x,
@@ -1372,6 +1437,123 @@ class WorldDanmakuController {
         }
       }
     }
+  }
+
+  void _steerDroneAroundObstacles(NeonSentinelDrone drone, double dt) {
+    const pad = NeonSentinelDrone.radius + 0.95;
+    for (final (cx, cy, r) in _neonDroneAvoidCircles) {
+      final rx = drone.x - cx;
+      final ry = drone.y - cy;
+      final minDist = r + pad;
+      final d2 = rx * rx + ry * ry;
+      if (d2 < minDist * minDist && d2 > 1e-4) {
+        final d = math.sqrt(d2);
+        final push = (minDist - d) * 16.0 * dt;
+        drone.vx += (rx / d) * push;
+        drone.vy += (ry / d) * push;
+      }
+    }
+    final (railX, railY) = _closestPointOnSegment(
+      drone.x,
+      drone.y,
+      _neonRailStart.$1,
+      _neonRailStart.$2,
+      _neonRailEnd.$1,
+      _neonRailEnd.$2,
+    );
+    final rx = drone.x - railX;
+    final ry = drone.y - railY;
+    final railAvoid = _neonRailAvoidRadius + pad;
+    final rd2 = rx * rx + ry * ry;
+    if (rd2 < railAvoid * railAvoid && rd2 > 1e-4) {
+      final rd = math.sqrt(rd2);
+      final push = (railAvoid - rd) * 16.0 * dt;
+      drone.vx += (rx / rd) * push;
+      drone.vy += (ry / rd) * push;
+    }
+  }
+
+  void _pushDroneOutOfObstacles(NeonSentinelDrone drone) {
+    const clearance = NeonSentinelDrone.radius + 0.18;
+    for (var pass = 0; pass < 2; pass++) {
+      for (final (cx, cy, r) in _neonDroneAvoidCircles) {
+        final rx = drone.x - cx;
+        final ry = drone.y - cy;
+        final minDist = r + clearance;
+        final d2 = rx * rx + ry * ry;
+        if (d2 < minDist * minDist) {
+          final d = d2 > 1e-6 ? math.sqrt(d2) : 0.0;
+          final nx = d > 0 ? rx / d : (drone.x <= 14 ? -1.0 : 1.0);
+          final ny = d > 0 ? ry / d : -1.0;
+          drone.x = cx + nx * minDist;
+          drone.y = cy + ny * minDist;
+        }
+      }
+      final (railX, railY) = _closestPointOnSegment(
+        drone.x,
+        drone.y,
+        _neonRailStart.$1,
+        _neonRailStart.$2,
+        _neonRailEnd.$1,
+        _neonRailEnd.$2,
+      );
+      final rx = drone.x - railX;
+      final ry = drone.y - railY;
+      final minRail = _neonRailAvoidRadius + clearance;
+      final rd2 = rx * rx + ry * ry;
+      if (rd2 < minRail * minRail) {
+        final rd = rd2 > 1e-6 ? math.sqrt(rd2) : 0.0;
+        final nx = rd > 0 ? rx / rd : -0.8;
+        final ny = rd > 0 ? ry / rd : -0.6;
+        drone.x = railX + nx * minRail;
+        drone.y = railY + ny * minRail;
+      }
+      drone.x = drone.x.clamp(NeonSentinelDrone.minX, NeonSentinelDrone.maxX);
+      drone.y = drone.y.clamp(NeonSentinelDrone.minY, NeonSentinelDrone.maxY);
+    }
+  }
+
+  static (double, double) _closestPointOnSegment(
+    double px,
+    double py,
+    double ax,
+    double ay,
+    double bx,
+    double by,
+  ) {
+    final dx = bx - ax;
+    final dy = by - ay;
+    final len2 = dx * dx + dy * dy;
+    if (len2 <= 1e-6) return (ax, ay);
+    final t = (((px - ax) * dx + (py - ay) * dy) / len2).clamp(0.0, 1.0);
+    return (ax + dx * t, ay + dy * t);
+  }
+
+  /// Finds the outward unit normal at the earliest point where segment
+  /// `[from, to]` enters circle `(center, radius)`, or `null` if no contact.
+  static Vector2? _findSweptCircleContactNormal(
+    Vector2 from,
+    Vector2 to,
+    Vector2 center,
+    double radius,
+  ) {
+    final f = from - center;
+    final r2 = radius * radius;
+    final fallback = Vector2(center.x < 14 ? 0.6 : -0.6, 0.8)..normalize();
+    if (f.length2 <= r2) {
+      return f.length2 > 1e-4 ? f.normalized() : fallback;
+    }
+    final d = to - from;
+    final a = d.length2;
+    if (a <= 1e-8) return null;
+    final b = 2 * f.dot(d);
+    final c = f.length2 - r2;
+    final disc = b * b - 4 * a * c;
+    if (disc < 0) return null;
+    final t = (-b - math.sqrt(disc)) / (2 * a);
+    if (t < 0 || t > 1) return null;
+    final hitOffset = (from + d * t) - center;
+    return hitOffset.length2 > 1e-4 ? hitOffset.normalized() : fallback;
   }
 
   void _updateAbyssTidalBands(
@@ -1585,6 +1767,10 @@ class WorldDanmakuController {
             b.vx = nvx;
             b.vy = nvy;
           }
+          if (b.dissipating) {
+            b.vx *= math.exp(-1.5 * dt);
+            b.vy *= math.exp(-1.5 * dt);
+          }
           final sway = math.sin(b.age * 4.0 + b.wobblePhase) * 0.85;
           b.x += (b.vx + sway) * dt;
           b.y += b.vy * dt;
@@ -1653,9 +1839,12 @@ class WorldDanmakuController {
               y: (b.y + by) * 0.5,
               vx: (dx / dist) * 3.5,
               vy: (dy / dist) * 3.5,
-              color: b.kind == DanmakuBulletKind.neonDecoy
-                  ? WorldVisualTheme.neon.accent
-                  : PinballStyle.gold,
+              color: switch (b.kind) {
+                DanmakuBulletKind.neonDecoy ||
+                DanmakuBulletKind.neonLaser => WorldVisualTheme.neon.accent,
+                DanmakuBulletKind.abyssPearl => WorldVisualTheme.abyss.accent,
+                _ => PinballStyle.gold,
+              },
               radius: 0.9,
               maxAge: 0.26,
               isRing: true,
@@ -1772,10 +1961,10 @@ class WorldDanmakuController {
     DanmakuBulletKind.abyssPearl => WorldVisualTheme.abyss.highlight,
   };
 
-  double _nextUnit() {
+  double _sampleUnit() {
     var x = _rngState;
     x ^= (x << 13) & 0xFFFFFFFF;
-    x ^= (x >> 17) & 0xFFFFFFFF;
+    x ^= (x >>> 17) & 0xFFFFFFFF;
     x ^= (x << 5) & 0xFFFFFFFF;
     _rngState = x == 0 ? 0x5A17C3E9 : x;
     return (_rngState & 0xFFFFFF) / 0x1000000;

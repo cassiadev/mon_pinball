@@ -233,6 +233,15 @@ void main() {
                 drone.y,
                 inInclusiveRange(NeonSentinelDrone.minY, NeonSentinelDrone.maxY),
               );
+              // Drones stay clear of the rotating electrode and moon bumper.
+              expect(
+                Vector2(drone.x, drone.y).distanceTo(NeonElectrode.electrodeCenter),
+                greaterThan(NeonElectrode.halfLength + NeonSentinelDrone.radius * 0.9),
+              );
+              expect(
+                Vector2(drone.x, drone.y).distanceTo(Vector2(14.0, 36.8)),
+                greaterThan(2.5 + NeonSentinelDrone.radius * 0.9),
+              );
             }
           }
           expect(
@@ -244,6 +253,33 @@ void main() {
         },
       );
     }
+
+    testWidgets(
+      'high-speed head-on shot reflects off a drone instead of tunneling through',
+      (tester) async {
+        final game = await loadWorld(
+          tester,
+          PinballWorld.neon,
+          configuration: const RunConfiguration(
+            mode: PinballMode.arcade,
+            world: PinballWorld.neon,
+            difficulty: PinballDifficulty.normal,
+          ),
+        );
+        game.releaseLauncher();
+        final drone = game.danmaku.drones.first;
+        // Start just left of hitReach and fire at 90 u/s (1.5 u/frame) so the
+        // swept segment passes directly across the drone's center in one step.
+        final ball = placeBall(
+          game,
+          Vector2(drone.x - 1.9, drone.y),
+          Vector2(90, 0),
+        );
+        game.stepEngine();
+        expect(drone.state, NeonDroneState.stunned);
+        expect(ball.body.linearVelocity.x, lessThan(0));
+      },
+    );
 
     testWidgets('moving ball triggers drone lock-on, physical deflection, stun, score, and reboot', (
       tester,
@@ -524,17 +560,23 @@ void main() {
       expect(game.danmaku.elapsed, 0);
     });
 
-    testWidgets('neon and abyss bosses fire dedicated boss-only danmaku patterns', (
-      tester,
-    ) async {
-      for (final (world, bossKind) in const [
-        (PinballWorld.neon, DanmakuBulletKind.neonLaser),
-        (PinballWorld.abyss, DanmakuBulletKind.abyssPearl),
+    test('neon and abyss bosses fire dedicated boss-only danmaku without decoy/egg cap eviction', () {
+      for (final (world, bossKind, stageKind) in const [
+        (
+          PinballWorld.neon,
+          DanmakuBulletKind.neonLaser,
+          DanmakuBulletKind.neonDecoy,
+        ),
+        (
+          PinballWorld.abyss,
+          DanmakuBulletKind.abyssPearl,
+          DanmakuBulletKind.abyssEgg,
+        ),
       ]) {
         final bossController = WorldDanmakuController()
           ..configure(
             world: world,
-            difficulty: PinballDifficulty.hard,
+            difficulty: PinballDifficulty.normal,
             bossStage: true,
             stageStep: 2,
           );
@@ -555,7 +597,7 @@ void main() {
                 : BossPattern.abyss,
           )
           ..start();
-        for (var i = 0; i < 180; i++) {
+        for (var i = 0; i < 360; i++) {
           boss.update(1 / 60);
           bossController.updateDanmaku(
             dt: 1 / 60,
@@ -576,12 +618,82 @@ void main() {
         expect(
           bossController.bullets.any((b) => b.kind == bossKind),
           isTrue,
-          reason: '${world.name} boss should fire ${bossKind.name}.',
+          reason: '${world.name} boss should retain live ${bossKind.name}.',
+        );
+        expect(
+          bossController.bullets.any((b) => b.kind == stageKind),
+          isTrue,
+          reason: '${world.name} boss should also emit ${stageKind.name}.',
         );
         expect(
           stageController.bullets.any((b) => b.kind == bossKind),
           isFalse,
           reason: 'Non-boss ${world.name} stage should not fire ${bossKind.name}.',
+        );
+
+        // Shield break triggers Spell Break cancellation on Neon and Abyss too.
+        for (var hit = 0; hit < boss.requiredShieldHits; hit++) {
+          boss.chargeShield();
+        }
+        bossController.updateDanmaku(
+          dt: 1 / 60,
+          ballActive: true,
+          ballFrom: null,
+          ball: null,
+          boss: boss,
+        );
+        expect(bossController.bullets, isEmpty);
+        expect(bossController.sparks, isNotEmpty);
+      }
+    });
+
+    test('entering boss attack phase fires a signature barrage across all three worlds', () {
+      for (final (world, pattern) in const [
+        (PinballWorld.garden, BossPattern.garden),
+        (PinballWorld.neon, BossPattern.neon),
+        (PinballWorld.abyss, BossPattern.abyss),
+      ]) {
+        final controller = WorldDanmakuController()
+          ..configure(
+            world: world,
+            difficulty: PinballDifficulty.hard,
+            bossStage: true,
+            stageStep: 2,
+          );
+        final boss = BossEncounter()
+          ..configure(
+            shieldHits: 4,
+            exposureSeconds: 3,
+            attackInterval: 5.5,
+            pattern: pattern,
+          )
+          ..start();
+        var sawAttackTransition = false;
+        var bulletJump = 0;
+        for (var i = 0; i < 360; i++) {
+          final wasAttacking = boss.shieldState == BossShieldState.attacking;
+          final beforeBullets = controller.bullets.length;
+          final beforeSparks = controller.sparks.length;
+          boss.update(1 / 60);
+          controller.updateDanmaku(
+            dt: 1 / 60,
+            ballActive: true,
+            ballFrom: null,
+            ball: null,
+            boss: boss,
+          );
+          if (!wasAttacking && boss.shieldState == BossShieldState.attacking) {
+            sawAttackTransition = true;
+            bulletJump = controller.bullets.length - beforeBullets;
+            expect(controller.sparks.length, greaterThan(beforeSparks));
+            break;
+          }
+        }
+        expect(sawAttackTransition, isTrue);
+        expect(
+          bulletJump,
+          greaterThanOrEqualTo(10),
+          reason: '${world.name} attack signature should burst projectiles.',
         );
       }
     });
