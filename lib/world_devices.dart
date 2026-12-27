@@ -525,6 +525,7 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
 
   bool get isActive =>
       game.currentWorld == PinballWorld.abyss && game.usesSecondaryWorldDevice;
+  double get elapsed => _elapsed;
   double get _direction => (_elapsed / 3).floor().isEven ? 1 : -1;
 
   @visibleForTesting
@@ -627,7 +628,12 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
 
   @override
   void render(Canvas canvas) {
-    if (!isActive || game.danmaku.hasExpandedAbyssCurrent) return;
+    if (!isActive) return;
+    final fade = (1 - game.danmaku.expandedAbyssCurrentIntensity).clamp(
+      0.0,
+      1.0,
+    );
+    if (fade <= 0.01) return;
     final cycle = _elapsed % 3;
     final warning = cycle > 2.4;
     final warningBlink = warning
@@ -644,18 +650,18 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
               ? [
                   const Color(
                     0xFFFFD45C,
-                  ).withValues(alpha: 0.16 + warningBlink * 0.12),
+                  ).withValues(alpha: (0.16 + warningBlink * 0.12) * fade),
                   const Color(
                     0xFFFFB833,
-                  ).withValues(alpha: 0.24 + warningBlink * 0.26),
+                  ).withValues(alpha: (0.24 + warningBlink * 0.26) * fade),
                 ]
               : [
-                  const Color(0x20105C68),
+                  const Color(0xFF105C68).withValues(alpha: 0.125 * fade),
                   Color.lerp(
-                    const Color(0x4832D6CA),
-                    const Color(0x787CFBF0),
+                    const Color(0xFF32D6CA),
+                    const Color(0xFF7CFBF0),
                     _surge,
-                  )!,
+                  )!.withValues(alpha: (0.28 + _surge * 0.19) * fade),
                 ],
         ).createShader(region),
     );
@@ -667,12 +673,12 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
                 const Color(0xFFFFCC47),
                 Colors.white,
                 warningBlink * 0.45,
-              )!.withValues(alpha: 0.65 + warningBlink * 0.35)
+              )!.withValues(alpha: (0.65 + warningBlink * 0.35) * fade)
             : Color.lerp(
-                WorldVisualTheme.abyss.accent.withValues(alpha: 0.45),
-                Colors.white.withValues(alpha: 0.92),
+                WorldVisualTheme.abyss.accent,
+                Colors.white,
                 _surge * 0.65,
-              )!,
+              )!.withValues(alpha: (0.45 + _surge * 0.47) * fade),
         (warning ? 0.115 : 0.065) + _surge * 0.045,
       ),
     );
@@ -688,10 +694,12 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
       baseCoreColor,
       Colors.white,
       _surge * 0.55,
-    )!;
+    )!.withValues(alpha: fade);
     final ribbonGlowColor = warning
-        ? const Color(0xFFFFD859).withValues(alpha: 0.22 + warningBlink * 0.24)
-        : const Color(0xFF39D9CC).withValues(alpha: 0.24 + _surge * 0.22);
+        ? const Color(
+            0xFFFFD859,
+          ).withValues(alpha: (0.22 + warningBlink * 0.24) * fade)
+        : const Color(0xFF39D9CC).withValues(alpha: (0.24 + _surge * 0.22) * fade);
     final glowStroke = PinballStyle.createStrokePaint(
       ribbonGlowColor,
       0.32 + _surge * 0.08,
@@ -747,7 +755,13 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
       }
     }
     if (_surge > 0 && _splashPos != null) {
-      _drawCurrentWake(canvas, _splashPos!, _splashDirection, ribbonCoreColor);
+      _drawCurrentWake(
+        canvas,
+        _splashPos!,
+        _splashDirection,
+        ribbonCoreColor,
+        fade,
+      );
     }
     canvas.restore();
 
@@ -756,7 +770,7 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
       const Offset(10.5, 31.12),
       const Offset(17.5, 31.12),
       PinballStyle.createStrokePaint(
-        const Color(0x8804161D),
+        const Color(0xFF04161D).withValues(alpha: 0.53 * fade),
         0.14,
         cap: StrokeCap.round,
       ),
@@ -777,17 +791,18 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
     Offset origin,
     double direction,
     Color color,
+    double fade,
   ) {
     final spread = 1 - _surge;
     final shimmer = math.sin(_elapsed * 16) * 0.08 * _surge;
     final wakePaint = PinballStyle.createStrokePaint(
-      Colors.white.withValues(alpha: (_surge * 0.88).clamp(0, 1)),
+      Colors.white.withValues(alpha: (_surge * 0.88 * fade).clamp(0, 1)),
       0.11,
       cap: StrokeCap.round,
       join: StrokeJoin.round,
     );
     final haloPaint = PinballStyle.createStrokePaint(
-      color.withValues(alpha: (_surge * 0.5).clamp(0, 1)),
+      color.withValues(alpha: (_surge * 0.5 * fade).clamp(0, 1)),
       0.24,
       cap: StrokeCap.round,
       join: StrokeJoin.round,

@@ -545,6 +545,9 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
         ballFrom: from,
         ball: _ball,
         boss: boss,
+        abyssBaseElapsed: _abyssCurrent?.isActive == true
+            ? _abyssCurrent!.elapsed
+            : null,
         onDroneHit: (at, points, label) => addBonusScore(
           points,
           at,

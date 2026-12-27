@@ -111,6 +111,7 @@ class AbyssTidalBand {
   bool warning = false;
   double cycleRemaining = 1;
   double surgeFlash = 0;
+  double entryCooldown = 0;
   bool ballInside = false;
   Offset? splashPosition;
   double splashDirection = 1;
@@ -221,6 +222,7 @@ class WorldDanmakuController {
   int _stageStep = 0;
 
   double _elapsed = 0;
+  double _swellElapsed = 0;
   double _waveCooldown = 0.65;
   double _bossWaveCooldown = 1.6;
   int _waveIndex = 0;
@@ -256,12 +258,22 @@ class WorldDanmakuController {
   List<AbyssTidalBand> get tidalBands => List.unmodifiable(_tidalBands);
   List<DanmakuSpark> get sparks => List.unmodifiable(_sparks);
 
+  /// Current opacity/strength (`0..1`) of the expanded lower abyssal tidal
+  /// band, used to smoothly crossfade with the central [AbyssCurrent].
+  double get expandedAbyssCurrentIntensity {
+    if (!isEnabled || _world != PinballWorld.abyss) return 0;
+    var maxIntensity = 0.0;
+    for (final band in _tidalBands) {
+      if (!band.isUpper && band.intensity > maxIntensity) {
+        maxIntensity = band.intensity;
+      }
+    }
+    return maxIntensity;
+  }
+
   /// True while an expanded full-width abyssal current actively carries the
   /// central band, so the base box current yields instead of double-pushing.
-  bool get hasExpandedAbyssCurrent =>
-      isEnabled &&
-      _world == PinballWorld.abyss &&
-      _tidalBands.any((band) => !band.isUpper && band.intensity > 0.35);
+  bool get hasExpandedAbyssCurrent => expandedAbyssCurrentIntensity > 0.35;
 
   void configure({
     required PinballWorld world,
@@ -278,6 +290,7 @@ class WorldDanmakuController {
 
   void resetDanmaku() {
     _elapsed = 0;
+    _swellElapsed = 0;
     _waveCooldown = switch (_world) {
       PinballWorld.garden => 0.4,
       PinballWorld.neon => 0.55,
@@ -317,6 +330,7 @@ class WorldDanmakuController {
   /// returns to the starting plunger instead of popping them out abruptly.
   void scatterForBallReset() {
     _pendingEggs.clear();
+    _swellElapsed = 0;
     _waveCooldown = switch (_world) {
       PinballWorld.garden => 0.45,
       PinballWorld.neon => 0.6,
@@ -353,13 +367,10 @@ class WorldDanmakuController {
     }
 
     for (final band in _tidalBands) {
-      band.surgeFlash = 0;
+      band.warning = false;
+      band.entryCooldown = 0;
       band.ballInside = false;
       band.splashPosition = null;
-      if (_difficulty == PinballDifficulty.normal ||
-          (_difficulty == PinballDifficulty.hard && band.isUpper)) {
-        band.intensity = 0;
-      }
     }
     if (_world == PinballWorld.neon && isEnabled) {
       _initializeNeonDrones();
@@ -403,12 +414,22 @@ class WorldDanmakuController {
     _waveCooldown = math.max(_waveCooldown, 0.9);
   }
 
+  bool _isPeriodicTidalBand(AbyssTidalBand band) {
+    final introStage = !_bossStage && _stageStep == 0;
+    return switch (_difficulty.danmakuTier) {
+      1 => true,
+      2 => band.isUpper || introStage,
+      _ => introStage && band.isUpper,
+    };
+  }
+
   void updateDanmaku({
     required double dt,
     required bool ballActive,
     required Vector2? ballFrom,
     required PinballBall? ball,
     required BossEncounter boss,
+    double? abyssBaseElapsed,
     void Function(Vector2 at, int points, String label)? onDroneHit,
   }) {
     if (!isEnabled || !dt.isFinite || dt <= 0) return;
@@ -418,6 +439,17 @@ class WorldDanmakuController {
     if (!ballActive) {
       _magicCircleAlpha = math.max(0, _magicCircleAlpha - step * 2.5);
       _bossAuraAlpha = math.max(0, _bossAuraAlpha - step * 2.5);
+      if (_world == PinballWorld.abyss) {
+        for (final band in _tidalBands) {
+          band.warning = false;
+          band.ballInside = false;
+          band.entryCooldown = math.max(0, band.entryCooldown - step);
+          band.surgeFlash = math.max(0, band.surgeFlash - step * 3.0);
+          if (_isPeriodicTidalBand(band) && band.intensity > 0) {
+            band.intensity = math.max(0, band.intensity - step * 3.2);
+          }
+        }
+      }
       if (_bullets.isNotEmpty) {
         _updateBullets(step, null);
       }
@@ -425,6 +457,7 @@ class WorldDanmakuController {
     }
 
     _elapsed += step;
+    _swellElapsed += step;
     final bossExposed =
         _bossStage && boss.visible && boss.shieldState == BossShieldState.exposed;
     final bossDefeated = _bossStage && boss.visible && boss.defeated;
@@ -460,7 +493,12 @@ class WorldDanmakuController {
         (targetBossAura - _bossAuraAlpha) * math.min(1.0, step * 4.5);
 
     if (_world == PinballWorld.abyss) {
-      _updateAbyssTidalBands(step, ballFrom, ball);
+      _updateAbyssTidalBands(
+        step,
+        ballFrom,
+        ball,
+        abyssBaseElapsed: abyssBaseElapsed,
+      );
       _updatePendingEggs(step);
     }
 
@@ -526,6 +564,9 @@ class WorldDanmakuController {
 
   void _initializeAbyssTidalBands() {
     _tidalBands.clear();
+    final introStage = !_bossStage && _stageStep == 0;
+    final speedScale = introStage ? 0.84 : 1.0;
+    final accelScale = introStage ? 0.82 : 1.0;
     switch (_difficulty.danmakuTier) {
       case 1:
         // Normal: periodic giant full-width swell centered over mid-field.
@@ -534,50 +575,54 @@ class WorldDanmakuController {
             region: const Rect.fromLTRB(1.4, 24.5, 24.1, 34.0),
             direction: 1,
             period: 3.0,
-            maxAscendingSpeed: 21.0,
-            maxDescendingSpeed: 29.0,
-            accelerationScale: 1.05,
+            maxAscendingSpeed: 21.0 * speedScale,
+            maxDescendingSpeed: 29.0 * speedScale,
+            accelerationScale: 1.05 * accelScale,
             intensity: 0,
             isUpper: false,
           ),
         );
       case 2:
-        // Hard: permanent full-width giant current + periodic upper counter-flow.
+        // Hard: permanent full-width giant current + periodic upper counter-flow
+        // (intro stage 3-1 pulses the lower band before 3-2 unlocks full tide).
         _tidalBands.add(
           AbyssTidalBand(
             region: const Rect.fromLTRB(1.4, 23.0, 24.1, 35.5),
             direction: 1,
             period: 2.4,
-            maxAscendingSpeed: 25.0,
-            maxDescendingSpeed: 35.5,
-            accelerationScale: 1.28,
-            intensity: 1.0,
+            maxAscendingSpeed: 25.0 * speedScale,
+            maxDescendingSpeed: 35.5 * speedScale,
+            accelerationScale: 1.28 * accelScale,
+            intensity: introStage ? 0 : 1.0,
             isUpper: false,
           ),
         );
-        _tidalBands.add(
-          AbyssTidalBand(
-            region: const Rect.fromLTRB(1.4, 14.5, 24.1, 22.2),
-            direction: -1,
-            period: 2.4,
-            maxAscendingSpeed: 22.0,
-            maxDescendingSpeed: 31.0,
-            accelerationScale: 1.15,
-            intensity: 0,
-            isUpper: true,
-          ),
-        );
+        if (!introStage) {
+          _tidalBands.add(
+            AbyssTidalBand(
+              region: const Rect.fromLTRB(1.4, 14.5, 24.1, 22.2),
+              direction: -1,
+              period: 2.4,
+              maxAscendingSpeed: 22.0,
+              maxDescendingSpeed: 31.0,
+              accelerationScale: 1.15,
+              intensity: 0,
+              isUpper: true,
+            ),
+          );
+        }
       default:
-        // Lunatic: permanent twin full-width counter-flowing giant currents.
+        // Lunatic: permanent twin full-width counter-flowing giant currents
+        // (intro stage 3-1 pulses the upper counter-flow so difficulty ramps).
         _tidalBands.add(
           AbyssTidalBand(
             region: const Rect.fromLTRB(1.4, 14.5, 24.1, 25.2),
             direction: -1,
             period: 2.0,
-            maxAscendingSpeed: 28.0,
-            maxDescendingSpeed: 39.5,
-            accelerationScale: 1.42,
-            intensity: 1.0,
+            maxAscendingSpeed: 28.0 * speedScale,
+            maxDescendingSpeed: 39.5 * speedScale,
+            accelerationScale: 1.42 * accelScale,
+            intensity: introStage ? 0 : 1.0,
             isUpper: true,
           ),
         );
@@ -586,9 +631,9 @@ class WorldDanmakuController {
             region: const Rect.fromLTRB(1.4, 28.8, 24.1, 40.2),
             direction: 1,
             period: 2.0,
-            maxAscendingSpeed: 29.0,
-            maxDescendingSpeed: 40.5,
-            accelerationScale: 1.45,
+            maxAscendingSpeed: 29.0 * speedScale,
+            maxDescendingSpeed: 40.5 * speedScale,
+            accelerationScale: 1.45 * accelScale,
             intensity: 1.0,
             isUpper: false,
           ),
@@ -1559,13 +1604,22 @@ class WorldDanmakuController {
   void _updateAbyssTidalBands(
     double dt,
     Vector2? ballFrom,
-    PinballBall? ball,
-  ) {
+    PinballBall? ball, {
+    double? abyssBaseElapsed,
+  }) {
     final tier = _difficulty.danmakuTier;
+    final introStage = !_bossStage && _stageStep == 0;
     for (final band in _tidalBands) {
       band.surgeFlash = math.max(0, band.surgeFlash - dt * 2.8);
-      final cycle = _elapsed % band.period;
-      final evenFlip = (_elapsed / band.period).floor().isEven;
+      band.entryCooldown = math.max(0, band.entryCooldown - dt);
+      // Keep Normal's expanding swell phase-locked with the base AbyssCurrent
+      // so the central box swells outward smoothly in the exact same direction.
+      final phaseTime =
+          (tier == 1 && !band.isUpper && abyssBaseElapsed != null)
+          ? abyssBaseElapsed
+          : _elapsed;
+      final cycle = phaseTime % band.period;
+      final evenFlip = (phaseTime / band.period).floor().isEven;
       final baseSign = band.isUpper ? -1.0 : 1.0;
       band.direction = evenFlip ? baseSign : -baseSign;
       band.warning = cycle > band.period - 0.6;
@@ -1575,7 +1629,7 @@ class WorldDanmakuController {
       double targetIntensity;
       if (tier == 1) {
         // Normal: periodic giant tidal swell every 8.0s for 3.4s (after 3.2s warm-up).
-        final phase = (_elapsed - 3.2);
+        final phase = _swellElapsed - 3.2;
         if (phase < 0) {
           targetIntensity = 0;
         } else {
@@ -1583,16 +1637,28 @@ class WorldDanmakuController {
           targetIntensity = mod < 3.4 ? 1.0 : 0.0;
         }
       } else if (tier == 2) {
-        // Hard: lower giant band is always active; upper counter-current pulses.
+        // Hard: lower giant band is always active (periodic on intro stage 3-1);
+        // upper counter-current pulses on 3-2 / 3-3 / Arcade.
         if (!band.isUpper) {
-          targetIntensity = 1.0;
+          if (introStage) {
+            final phase = _swellElapsed - 2.2;
+            targetIntensity = phase >= 0 && (phase % 7.2) < 4.2 ? 1.0 : 0.0;
+          } else {
+            targetIntensity = 1.0;
+          }
         } else {
-          final mod = _elapsed % 7.2;
+          final mod = _swellElapsed % 7.2;
           targetIntensity = mod >= 2.2 && mod < 5.6 ? 1.0 : 0.0;
         }
       } else {
-        // Lunatic: twin full-width counter-currents stay permanently surging.
-        targetIntensity = 1.0;
+        // Lunatic: twin full-width counter-currents stay permanently surging
+        // (intro stage 3-1 pulses the upper band to ease the ramp into 3-2).
+        if (introStage && band.isUpper) {
+          final mod = _swellElapsed % 6.0;
+          targetIntensity = mod >= 1.6 && mod < 4.6 ? 1.0 : 0.0;
+        } else {
+          targetIntensity = 1.0;
+        }
       }
 
       band.intensity +=
@@ -1634,7 +1700,10 @@ class WorldDanmakuController {
     final accel = (54.0 + 22.0 * carryWeight) * band.accelerationScale * strength;
     final entryImpulse = (5.0 + 4.5 * carryWeight) * strength;
 
-    final entering = !band.ballInside;
+    final entering = !band.ballInside && band.entryCooldown <= 0;
+    if (entering) {
+      band.entryCooldown = 0.25;
+    }
     final signedSpeed = velocity.x * band.direction;
     var deltaX = 0.0;
     if (entering && signedSpeed < maxSpeed) {
@@ -1783,13 +1852,21 @@ class WorldDanmakuController {
             b.x += (b.vx + sway) * dt;
             b.y += b.vy * dt;
           } else {
-            // Gentle underwater fall + buoyancy wobble + swept by active giant tides!
+            // Gentle underwater fall + buoyancy wobble + swept by active giant tides.
+            // Taper horizontal carry near walls so eggs disperse rather than stacking.
             b.vy = math.min(22.0, b.vy + 16.5 * dt);
             b.vx *= math.exp(-0.55 * dt);
             for (final band in _tidalBands) {
               if (band.isActive && band.region.contains(Offset(b.x, b.y))) {
-                final targetFlow = band.direction * 14.5 * band.intensity;
-                b.vx += (targetFlow - b.vx) * math.min(1.0, dt * 3.8);
+                final wallTaper = band.direction > 0
+                    ? ((23.2 - b.x) / 3.4).clamp(0.0, 1.0)
+                    : ((b.x - 2.2) / 3.4).clamp(0.0, 1.0);
+                final targetFlow =
+                    band.direction * 13.5 * band.intensity * wallTaper;
+                b.vx += (targetFlow - b.vx) * math.min(1.0, dt * 3.4);
+                if (wallTaper < 0.35) {
+                  b.vy = math.min(22.0, b.vy + 5.5 * dt);
+                }
               }
             }
             final wobble = math.sin(b.age * 4.4 + b.wobblePhase) * 1.45;
@@ -1797,10 +1874,12 @@ class WorldDanmakuController {
             b.y += b.vy * dt;
             if (b.x < 1.95) {
               b.x = 1.95;
-              b.vx = b.vx.abs() * 0.65 + 2.2;
+              b.vx = b.vx.abs() * 0.55 + 3.6;
+              b.vy = math.min(22.0, b.vy + 1.4);
             } else if (b.x > 23.45) {
               b.x = 23.45;
-              b.vx = -b.vx.abs() * 0.65 - 2.2;
+              b.vx = -b.vx.abs() * 0.55 - 3.6;
+              b.vy = math.min(22.0, b.vy + 1.4);
             }
             _bounceOffVirtualBumpers(b, _abyssVirtualBumpers, restitution: 0.72);
           }

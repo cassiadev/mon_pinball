@@ -461,6 +461,124 @@ void main() {
       expect(ball.body.linearVelocity.x, closeTo(2, 0.05));
       expect(ball.body.linearVelocity.y, closeTo(7, 0.05));
     });
+
+    testWidgets(
+      'normal abyss swell stays phase-locked with base current after plunger delay and hard/3-1 scale cleanly',
+      (tester) async {
+        final game = await loadWorld(
+          tester,
+          PinballWorld.abyss,
+          configuration: const RunConfiguration(
+            mode: PinballMode.arcade,
+            world: PinballWorld.abyss,
+            difficulty: PinballDifficulty.normal,
+          ),
+        );
+        final baseCurrent = game.world.children.whereType<AbyssCurrent>().single;
+        // Wait 1.5s on the plunger before launching so baseCurrent._elapsed leads danmaku.elapsed.
+        for (var frame = 0; frame < 90; frame++) {
+          game.stepEngine();
+        }
+        game.releaseLauncher();
+        placeBall(game, Vector2(14, 46), Vector2.zero());
+        for (var frame = 0; frame < 230; frame++) {
+          game.stepEngine();
+        }
+        expect(game.danmaku.hasExpandedAbyssCurrent, isTrue);
+        final expectedDir = (baseCurrent.elapsed / 3).floor().isEven ? 1.0 : -1.0;
+        expect(game.danmaku.tidalBands.single.direction, expectedDir);
+
+        // Drain while swell is active: warning clears immediately and intensity fades smoothly.
+        final intensityBeforeDrain = game.danmaku.expandedAbyssCurrentIntensity;
+        placeBall(game, Vector2(14, 62), Vector2.zero());
+        game.stepEngine(stepTime: 0);
+        expect(game.danmaku.tidalBands.single.warning, isFalse);
+        expect(game.danmaku.expandedAbyssCurrentIntensity, intensityBeforeDrain);
+        for (var frame = 0; frame < 30; frame++) {
+          game.stepEngine();
+        }
+        expect(game.danmaku.expandedAbyssCurrentIntensity, lessThan(0.05));
+
+        // Verify Hard/Lunatic hints and intro stage 3-1 mitigation.
+        final hardIntro = WorldDanmakuController()
+          ..configure(
+            world: PinballWorld.abyss,
+            difficulty: PinballDifficulty.hard,
+            bossStage: false,
+            stageStep: 0,
+          );
+        expect(hardIntro.tidalBands, hasLength(1));
+        expect(hardIntro.tidalBands.single.intensity, 0);
+
+        final hardStage2 = WorldDanmakuController()
+          ..configure(
+            world: PinballWorld.abyss,
+            difficulty: PinballDifficulty.hard,
+            bossStage: false,
+            stageStep: 1,
+          );
+        expect(hardStage2.tidalBands, hasLength(2));
+        expect(hardStage2.hasExpandedAbyssCurrent, isTrue);
+
+        // Hard 3-2 upper counter-current pulses on around 2.2..5.6s and recedes after.
+        final dummyBoss = BossEncounter()..visible = false;
+        final upper = hardStage2.tidalBands.firstWhere((b) => b.isUpper);
+        final lower = hardStage2.tidalBands.firstWhere((b) => !b.isUpper);
+        expect(upper.intensity, 0);
+        for (var frame = 0; frame < 240; frame++) {
+          hardStage2.updateDanmaku(
+            dt: 1 / 60,
+            ballActive: true,
+            ballFrom: null,
+            ball: null,
+            boss: dummyBoss,
+          );
+        }
+        expect(upper.intensity, greaterThan(0.8));
+        expect(upper.direction, -lower.direction);
+        for (var frame = 0; frame < 150; frame++) {
+          hardStage2.updateDanmaku(
+            dt: 1 / 60,
+            ballActive: true,
+            ballFrom: null,
+            ball: null,
+            boss: dummyBoss,
+          );
+        }
+        expect(upper.intensity, lessThan(0.25));
+      },
+    );
+
+    testWidgets(
+      'abyss tidal band entry cooldown prevents repeated entry impulses on border bounces',
+      (tester) async {
+        final game = await loadWorld(
+          tester,
+          PinballWorld.abyss,
+          configuration: const RunConfiguration(
+            mode: PinballMode.arcade,
+            world: PinballWorld.abyss,
+            difficulty: PinballDifficulty.lunatic,
+          ),
+        );
+        game.releaseLauncher();
+        final lower = game.danmaku.tidalBands.firstWhere((b) => !b.isUpper);
+        // First entry applies entryImpulse (~9.5) + acceleration.
+        final ball = placeBall(game, Vector2(14, 34.0), Vector2(0, 10));
+        game.stepEngine();
+        final firstPush = ball.body.linearVelocity.x.abs();
+        expect(firstPush, greaterThan(8));
+        expect(lower.entryCooldown, greaterThan(0.2));
+
+        // Immediately leave and re-enter within 0.25s: only acceleration applies, no second entry spike.
+        placeBall(game, Vector2(14, 46.0), Vector2.zero());
+        game.stepEngine();
+        placeBall(game, Vector2(14, 34.0), Vector2(0, 10));
+        game.stepEngine();
+        final secondPush = ball.body.linearVelocity.x.abs();
+        expect(secondPush, lessThan(firstPush * 0.5));
+      },
+    );
   });
 
   group('determinism and lifecycle safety', () {
