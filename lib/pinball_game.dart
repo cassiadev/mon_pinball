@@ -1233,11 +1233,17 @@ class EncounterLaneGate extends BodyComponent<MonPinballGame> {
     );
     final beamStart = Offset(leftEnd, 0);
     final beamEnd = Offset(rightEnd, 0);
-    PinballStyle.drawLayeredLine(canvas, beamStart, beamEnd, [
+    for (final (color, width) in [
       (PinballStyle.coral.withValues(alpha: 0.34), 0.78),
       (PinballStyle.coral.withValues(alpha: 0.85), 0.42),
       (const Color(0xFFFFD2C4), 0.2),
-    ]);
+    ]) {
+      canvas.drawLine(
+        beamStart,
+        beamEnd,
+        PinballStyle.createStrokePaint(color, width, cap: StrokeCap.round),
+      );
+    }
     final arc = Path();
     const steps = 16;
     final arcStart = leftEnd + 0.35;

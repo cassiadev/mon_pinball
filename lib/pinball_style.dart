@@ -50,25 +50,6 @@ abstract final class PinballStyle {
     ..strokeCap = cap
     ..strokeJoin = join;
 
-  /// Draws a round-capped line through stacked `(color, width)` layers for
-  /// crisp no-blur energy beams and plasma cores.
-  static void drawLayeredLine(
-    Canvas canvas,
-    Offset from,
-    Offset to,
-    List<(Color, double)> layers,
-  ) {
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    for (final (color, width) in layers) {
-      paint
-        ..color = color
-        ..strokeWidth = width;
-      canvas.drawLine(from, to, paint);
-    }
-  }
-
   /// Duration in seconds of the visual hit-punch scale pop (`1.0 -> 1.12 -> 1.0`).
   static const double hitPunchDuration = 0.12;
 
