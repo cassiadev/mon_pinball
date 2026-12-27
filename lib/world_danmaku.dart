@@ -6,6 +6,7 @@ import 'package:flame_forge2d/flame_forge2d.dart';
 import 'package:flutter/painting.dart';
 
 import 'boss_encounter.dart';
+import 'moonlit_table.dart';
 import 'pinball_game.dart';
 import 'pinball_progress.dart';
 import 'pinball_style.dart';
@@ -103,6 +104,7 @@ class AbyssTidalBand {
   bool warning = false;
   double cycleRemaining = 1;
   double surgeFlash = 0;
+  bool ballInside = false;
   Offset? splashPosition;
   double splashDirection = 1;
 
@@ -242,7 +244,11 @@ class WorldDanmakuController {
 
   void resetDanmaku() {
     _elapsed = 0;
-    _waveCooldown = _world == PinballWorld.garden ? 0.55 : 0.7;
+    _waveCooldown = switch (_world) {
+      PinballWorld.garden => 0.4,
+      PinballWorld.neon => 0.55,
+      PinballWorld.abyss => 0.45,
+    };
     _waveIndex = 0;
     _rngState =
         0x5A17C3E9 ^
@@ -275,10 +281,15 @@ class WorldDanmakuController {
     _pendingEggs.clear();
     _sparks.clear();
     _magicCircleAlpha = 0;
-    _waveCooldown = _world == PinballWorld.garden ? 0.65 : 0.8;
+    _waveCooldown = switch (_world) {
+      PinballWorld.garden => 0.45,
+      PinballWorld.neon => 0.6,
+      PinballWorld.abyss => 0.5,
+    };
     _wasBossExposed = false;
     for (final band in _tidalBands) {
       band.surgeFlash = 0;
+      band.ballInside = false;
       band.splashPosition = null;
       if (_difficulty == PinballDifficulty.normal ||
           (_difficulty == PinballDifficulty.hard && band.isUpper)) {
@@ -513,14 +524,14 @@ class WorldDanmakuController {
 
     if (tier == 1) {
       // Normal: clean blooming concentric petal ring; phase 2+ adds gentle dual ring.
-      final count = 11 + phase * 2;
+      final count = 14 + phase * 2;
       final baseAngle = _waveIndex * 0.27;
       _emitGardenRing(
         origin: origin,
         count: count,
-        speed: 4.8 + phase * 0.35,
+        speed: 7.4 + phase * 0.45,
         startAngle: baseAngle,
-        angularCurve: (_waveIndex.isEven ? 1 : -1) * 0.14,
+        angularCurve: (_waveIndex.isEven ? 1 : -1) * 0.34,
         palette: _waveIndex % 3,
         kind: DanmakuBulletKind.gardenPetal,
       );
@@ -528,14 +539,14 @@ class WorldDanmakuController {
         _emitGardenRing(
           origin: origin,
           count: count - 2,
-          speed: 3.4,
+          speed: 5.8,
           startAngle: baseAngle + math.pi / count,
-          angularCurve: (_waveIndex.isEven ? -1 : 1) * 0.18,
+          angularCurve: (_waveIndex.isEven ? -1 : 1) * 0.42,
           palette: (_waveIndex + 2) % 3,
           kind: DanmakuBulletKind.gardenPetal,
         );
       }
-      _waveCooldown = 2.55 * stageSlowdown * phaseSpeedup;
+      _waveCooldown = 1.85 * stageSlowdown * phaseSpeedup;
       return;
     }
 
@@ -546,9 +557,9 @@ class WorldDanmakuController {
       _emitGardenRing(
         origin: origin,
         count: count,
-        speed: 6.2,
+        speed: 8.8,
         startAngle: baseAngle,
-        angularCurve: 0.28,
+        angularCurve: 0.62,
         radialPulse: 0.22,
         palette: _waveIndex % 2,
         kind: DanmakuBulletKind.gardenPetal,
@@ -556,9 +567,9 @@ class WorldDanmakuController {
       _emitGardenRing(
         origin: origin,
         count: count,
-        speed: 4.5,
+        speed: 6.8,
         startAngle: baseAngle + math.pi / count,
-        angularCurve: -0.28,
+        angularCurve: -0.62,
         radialPulse: 0.18,
         palette: (_waveIndex + 1) % 3,
         kind: DanmakuBulletKind.gardenPetal,
@@ -567,14 +578,14 @@ class WorldDanmakuController {
         _emitGardenRing(
           origin: origin,
           count: 10 + phase * 2,
-          speed: 3.2,
+          speed: 5.4,
           startAngle: -baseAngle * 0.5,
-          angularCurve: 0.08,
+          angularCurve: 0.22,
           palette: 0,
           kind: DanmakuBulletKind.gardenOrb,
         );
       }
-      _waveCooldown = 1.55 * stageSlowdown * phaseSpeedup;
+      _waveCooldown = 1.45 * stageSlowdown * phaseSpeedup;
       return;
     }
 
@@ -584,9 +595,9 @@ class WorldDanmakuController {
     _emitGardenRing(
       origin: origin,
       count: 22 + phase * 2,
-      speed: 7.4,
+      speed: 10.2,
       startAngle: baseAngle,
-      angularCurve: spinSign * 0.36,
+      angularCurve: spinSign * 0.78,
       radialPulse: 0.26,
       palette: _waveIndex % 2,
       kind: DanmakuBulletKind.gardenPetal,
@@ -594,9 +605,9 @@ class WorldDanmakuController {
     _emitGardenRing(
       origin: origin,
       count: 18 + phase * 2,
-      speed: 5.3,
+      speed: 7.8,
       startAngle: baseAngle + 0.16,
-      angularCurve: -spinSign * 0.34,
+      angularCurve: -spinSign * 0.74,
       radialPulse: 0.22,
       palette: (_waveIndex + 1) % 3,
       kind: DanmakuBulletKind.gardenPetal,
@@ -604,9 +615,9 @@ class WorldDanmakuController {
     _emitGardenRing(
       origin: origin,
       count: 14,
-      speed: 3.7,
+      speed: 6.0,
       startAngle: -baseAngle * 0.8,
-      angularCurve: spinSign * 0.18,
+      angularCurve: spinSign * 0.36,
       palette: _waveIndex % 2,
       kind: DanmakuBulletKind.gardenOrb,
     );
@@ -619,15 +630,15 @@ class WorldDanmakuController {
         _emitGardenRing(
           origin: lantern,
           count: 10,
-          speed: 4.9,
+          speed: 7.2,
           startAngle: baseAngle * side,
-          angularCurve: -side * 0.24,
+          angularCurve: -side * 0.55,
           palette: 2,
           kind: DanmakuBulletKind.gardenPetal,
         );
       }
     }
-    _waveCooldown = 0.78 * stageSlowdown * phaseSpeedup;
+    _waveCooldown = 0.75 * stageSlowdown * phaseSpeedup;
   }
 
   void _emitGardenRing({
@@ -899,15 +910,15 @@ class WorldDanmakuController {
       drone.vx += (steerX - drone.vx) * math.min(1.0, dt * 4.5);
       drone.vy += (steerY - drone.vy) * math.min(1.0, dt * 4.5);
 
-      // Gentle mutual repulsion so multi-drone squads spread organically.
+      // Mutual repulsion keeps multi-drone squads cleanly spaced across the table.
       for (final other in _drones) {
         if (identical(other, drone)) continue;
         final rx = drone.x - other.x;
         final ry = drone.y - other.y;
         final r2 = rx * rx + ry * ry;
-        if (r2 > 0.001 && r2 < 12.0) {
+        if (r2 > 0.001 && r2 < 25.0) {
           final r = math.sqrt(r2);
-          final push = (3.46 - r) * 5.0 * dt;
+          final push = (5.0 - r) * 9.5 * dt;
           drone.vx += (rx / r) * push;
           drone.vy += (ry / r) * push;
         }
@@ -1085,6 +1096,8 @@ class WorldDanmakuController {
           ballFrom != null &&
           ball.body.bodyType == BodyType.dynamic) {
         _applyTidalBandToBall(band, ballFrom, ball, dt);
+      } else {
+        band.ballInside = false;
       }
     }
   }
@@ -1096,7 +1109,10 @@ class WorldDanmakuController {
     double dt,
   ) {
     final hitRegion = band.hitRegion;
-    if (!_crossesRect(from, ball.position, hitRegion)) return;
+    if (!_crossesRect(from, ball.position, hitRegion)) {
+      band.ballInside = false;
+      return;
+    }
 
     final velocity = ball.body.linearVelocity;
     final carryWeight = ((velocity.y + 6) / 8).clamp(0.0, 1.0);
@@ -1106,12 +1122,12 @@ class WorldDanmakuController {
             (band.maxDescendingSpeed - band.maxAscendingSpeed) * carryWeight) *
         strength;
     final accel = (54.0 + 22.0 * carryWeight) * band.accelerationScale * strength;
-    final entryImpulse = (4.8 + 4.4 * carryWeight) * strength;
+    final entryImpulse = (5.0 + 4.5 * carryWeight) * strength;
 
-    final wasOutside = !hitRegion.contains(Offset(from.x, from.y));
+    final entering = !band.ballInside;
     final signedSpeed = velocity.x * band.direction;
     var deltaX = 0.0;
-    if (wasOutside && signedSpeed < maxSpeed) {
+    if (entering && signedSpeed < maxSpeed) {
       deltaX += math.min(maxSpeed - signedSpeed, entryImpulse);
     }
     final headroom = maxSpeed - (signedSpeed + deltaX);
@@ -1122,7 +1138,7 @@ class WorldDanmakuController {
     var nextVy = velocity.y;
     if (nextVy > _plungeDragThreshold) {
       var excess = nextVy - _plungeDragThreshold;
-      if (wasOutside) {
+      if (entering) {
         excess *= 1 - _entryPlungeDamping * strength;
       }
       excess *= math.exp(-_plungeDragRate * dt);
@@ -1136,6 +1152,9 @@ class WorldDanmakuController {
       );
     }
 
+    band.ballInside = hitRegion.contains(
+      Offset(ball.position.x, ball.position.y),
+    );
     band.surgeFlash = 1.0;
     band.splashDirection = band.direction;
     band.splashPosition = Offset(
@@ -1162,7 +1181,9 @@ class WorldDanmakuController {
         case DanmakuBulletKind.gardenPetal:
         case DanmakuBulletKind.gardenOrb:
           if (b.angularCurve != 0) {
-            final turn = b.angularCurve * dt;
+            // Spiral curvature blooms gracefully near the origin, then decays so
+            // concentric flower waves sweep cleanly across the lower playfield.
+            final turn = b.angularCurve * math.exp(-b.age * 0.75) * dt;
             final c = math.cos(turn);
             final s = math.sin(turn);
             final nvx = b.vx * c - b.vy * s;
@@ -1211,12 +1232,12 @@ class WorldDanmakuController {
               math.sin(b.age * 4.4 + b.wobblePhase) * 1.45;
           b.x += (b.vx + wobble) * dt;
           b.y += b.vy * dt;
-          if (b.x < 1.85) {
-            b.x = 1.85;
-            b.vx = b.vx.abs() * 0.65;
-          } else if (b.x > 23.55) {
-            b.x = 23.55;
-            b.vx = -b.vx.abs() * 0.65;
+          if (b.x < 1.95) {
+            b.x = 1.95;
+            b.vx = b.vx.abs() * 0.65 + 2.2;
+          } else if (b.x > 23.45) {
+            b.x = 23.45;
+            b.vx = -b.vx.abs() * 0.65 - 2.2;
           }
           _bounceOffVirtualBumpers(b, _abyssVirtualBumpers, restitution: 0.72);
           b.angle = math.atan2(b.vy, b.vx);
@@ -1408,10 +1429,13 @@ class AbyssTidalOverlay extends Component
   void render(Canvas canvas) {
     if (!controller.isEnabled || controller.world != PinballWorld.abyss) return;
     final elapsed = controller.elapsed;
+    canvas.save();
+    canvas.clipRRect(MoonlitTable.playfield);
     for (final band in controller.tidalBands) {
       if (!band.isActive) continue;
       _drawTidalBand(canvas, band, elapsed);
     }
+    canvas.restore();
   }
 
   void _drawTidalBand(Canvas canvas, AbyssTidalBand band, double elapsed) {
@@ -1834,6 +1858,8 @@ class WorldDanmakuLayer extends Component
   @override
   void render(Canvas canvas) {
     if (!controller.isEnabled) return;
+    canvas.save();
+    canvas.clipRRect(MoonlitTable.playfield);
     if (controller.world == PinballWorld.garden &&
         controller.magicCircleAlpha > 0.02) {
       _drawGardenMagicCircle(canvas);
@@ -1850,6 +1876,7 @@ class WorldDanmakuLayer extends Component
           _drawAbyssEgg(canvas, b);
       }
     }
+    canvas.restore();
   }
 
   void _drawGardenMagicCircle(Canvas canvas) {
@@ -2068,6 +2095,8 @@ class DanmakuSparkLayer extends Component
   @override
   void render(Canvas canvas) {
     if (!controller.isEnabled && controller.sparks.isEmpty) return;
+    canvas.save();
+    canvas.clipRRect(MoonlitTable.playfield);
     for (final s in controller.sparks) {
       final t = (s.age / s.maxAge).clamp(0.0, 1.0);
       final alpha = (1 - t).clamp(0.0, 1.0);
@@ -2085,6 +2114,7 @@ class DanmakuSparkLayer extends Component
         canvas.drawCircle(center, s.radius * 0.42 * (1 - t * 0.45), _fill);
       }
     }
+    canvas.restore();
   }
 }
 
