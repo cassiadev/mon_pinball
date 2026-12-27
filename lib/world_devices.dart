@@ -521,28 +521,73 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
   AbyssCurrent() : super(priority: 2);
 
   static const region = Rect.fromLTRB(10, 26.5, 18, 31.5);
+  static const double maxFlowSpeed = 20.0;
+  static const double flowAcceleration = 54.0;
+  static const double entryImpulseSpeed = 5.0;
+
   double _elapsed = 0;
+  double _entryCooldown = 0;
+  double _surge = 0;
+  bool _ballInside = false;
+  Offset? _splashPos;
+
   bool get isActive =>
       game.currentWorld == PinballWorld.abyss && game.usesSecondaryWorldDevice;
   double get _direction => (_elapsed / 3).floor().isEven ? 1 : -1;
 
+  @visibleForTesting
+  double get surgeStrength => _surge;
+
+  void resetBallState() {
+    _ballInside = false;
+    _entryCooldown = 0;
+    _surge = 0;
+    _splashPos = null;
+  }
+
   void selectLayout() {
     _elapsed = 0;
+    resetBallState();
   }
 
   void updateBall(PinballBall ball, Vector2? from, double dt) {
     if (!isActive || dt <= 0) return;
     _elapsed += dt;
-    if (from == null ||
-        ball.body.bodyType != BodyType.dynamic ||
-        !region.contains(Offset(ball.position.x, ball.position.y))) {
+    _entryCooldown = math.max(0, _entryCooldown - dt);
+    _surge = math.max(0, _surge - dt * 2.8);
+    if (from == null || ball.body.bodyType != BodyType.dynamic) {
+      _ballInside = false;
       return;
     }
-    // Accelerate toward a bounded horizontal flow rather than cancelling y.
+    final inside = region.contains(Offset(ball.position.x, ball.position.y));
+    if (!inside) {
+      _ballInside = false;
+      return;
+    }
+    // Push horizontal velocity toward the bounded flow without braking a ball
+    // already moving faster in the current's direction or cancelling gravity.
     final velocity = ball.body.linearVelocity;
-    final target = _direction * 10;
-    final change = (target - velocity.x).clamp(-12 * dt, 12 * dt);
-    ball.body.linearVelocity = Vector2(velocity.x + change, velocity.y);
+    final signedSpeed = velocity.x * _direction;
+    var delta = 0.0;
+    if (!_ballInside && _entryCooldown <= 0) {
+      _entryCooldown = 0.25;
+      if (signedSpeed < maxFlowSpeed) {
+        delta += math.min(maxFlowSpeed - signedSpeed, entryImpulseSpeed);
+      }
+    }
+    final remainingHeadroom = maxFlowSpeed - (signedSpeed + delta);
+    if (remainingHeadroom > 0) {
+      delta += math.min(remainingHeadroom, flowAcceleration * dt);
+    }
+    if (delta > 0) {
+      ball.body.linearVelocity = Vector2(
+        velocity.x + _direction * delta,
+        velocity.y,
+      );
+    }
+    _ballInside = true;
+    _surge = 1;
+    _splashPos = Offset(ball.position.x, ball.position.y);
   }
 
   @override
@@ -569,7 +614,14 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
                     0xFFFFB833,
                   ).withValues(alpha: 0.24 + warningBlink * 0.26),
                 ]
-              : const [Color(0x20105C68), Color(0x4832D6CA)],
+              : [
+                  const Color(0x20105C68),
+                  Color.lerp(
+                    const Color(0x4832D6CA),
+                    const Color(0x787CFBF0),
+                    _surge,
+                  )!,
+                ],
         ).createShader(region),
     );
     canvas.drawRRect(
@@ -581,36 +633,45 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
                 Colors.white,
                 warningBlink * 0.45,
               )!.withValues(alpha: 0.65 + warningBlink * 0.35)
-            : WorldVisualTheme.abyss.accent.withValues(alpha: 0.45)
+            : Color.lerp(
+                WorldVisualTheme.abyss.accent.withValues(alpha: 0.45),
+                Colors.white.withValues(alpha: 0.92),
+                _surge * 0.65,
+              )!
         ..style = PaintingStyle.stroke
-        ..strokeWidth = warning ? 0.115 : 0.065,
+        ..strokeWidth = (warning ? 0.115 : 0.065) + _surge * 0.045,
     );
 
-    final ribbonCoreColor = warning
+    final baseCoreColor = warning
         ? Color.lerp(
             const Color(0xFFFFCC47),
             Colors.white,
             warningBlink * 0.55,
           )!
         : const Color(0xFF7BF7EC);
+    final ribbonCoreColor = Color.lerp(
+      baseCoreColor,
+      Colors.white,
+      _surge * 0.55,
+    )!;
     final ribbonGlowColor = warning
         ? const Color(0xFFFFD859).withValues(alpha: 0.22 + warningBlink * 0.24)
-        : const Color(0xFF39D9CC).withValues(alpha: 0.24);
+        : const Color(0xFF39D9CC).withValues(alpha: 0.24 + _surge * 0.22);
     final glowStroke = Paint()
       ..color = ribbonGlowColor
-      ..strokeWidth = 0.32
+      ..strokeWidth = 0.32 + _surge * 0.08
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;
     final coreStroke = Paint()
       ..color = ribbonCoreColor
-      ..strokeWidth = warning ? 0.105 : 0.088
+      ..strokeWidth = (warning ? 0.105 : 0.088) + _surge * 0.025
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;
     final arrowCoreStroke = Paint()
       ..color = ribbonCoreColor
-      ..strokeWidth = 0.11
+      ..strokeWidth = 0.11 + _surge * 0.03
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;
@@ -650,6 +711,9 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
         canvas.drawPath(arrow, arrowCoreStroke);
       }
     }
+    if (_surge > 0 && _splashPos != null) {
+      _drawCurrentWake(canvas, _splashPos!, ribbonCoreColor);
+    }
     canvas.restore();
 
     final remaining = 1 - cycle / 3;
@@ -669,6 +733,45 @@ class AbyssCurrent extends Component with HasGameReference<MonPinballGame> {
         ..strokeWidth = 0.11
         ..strokeCap = StrokeCap.round,
     );
+  }
+
+  void _drawCurrentWake(Canvas canvas, Offset origin, Color color) {
+    final spread = 1 - _surge;
+    final wakePaint = Paint()
+      ..color = Colors.white.withValues(alpha: (_surge * 0.88).clamp(0, 1))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.11
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final haloPaint = Paint()
+      ..color = color.withValues(alpha: (_surge * 0.5).clamp(0, 1))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.24
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    for (var i = 0; i < 2; i++) {
+      final reach = 0.85 + i * 0.62 + spread * 1.1;
+      final halfSpan = 0.42 + i * 0.16 + spread * 0.25;
+      final tipX = origin.dx + _direction * reach;
+      final chevron = Path()
+        ..moveTo(tipX - _direction * 0.42, origin.dy - halfSpan)
+        ..lineTo(tipX, origin.dy)
+        ..lineTo(tipX - _direction * 0.42, origin.dy + halfSpan);
+      canvas.drawPath(chevron, haloPaint);
+      canvas.drawPath(chevron, wakePaint);
+    }
+    final dropletPaint = Paint()
+      ..color = Colors.white.withValues(alpha: (_surge * 0.85).clamp(0, 1));
+    for (final offset in const [(1.2, -0.48), (1.7, 0.04), (1.35, 0.5)]) {
+      canvas.drawCircle(
+        Offset(
+          origin.dx + _direction * (offset.$1 + spread * 1.3),
+          origin.dy + offset.$2 * (1 + spread * 0.6),
+        ),
+        0.1,
+        dropletPaint,
+      );
+    }
   }
 }
 

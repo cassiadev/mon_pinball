@@ -212,27 +212,49 @@ Future<void> main() async {
   );
 
   testWidgets(
-    'current bends horizontally, reverses and leaves vertical escape',
+    'current noticeably bends fast passages, reverses, leaves vertical escape, and does not brake faster flow',
     (tester) async {
       final game = await loadWorld(tester, PinballWorld.abyss);
+      final current = game.world.children.whereType<AbyssCurrent>().single;
       final ball = placeBall(game, Vector2(14, 28), Vector2(0, 8));
       game.stepEngine();
-      expect(ball.body.linearVelocity.x, greaterThan(0));
+      expect(ball.body.linearVelocity.x, greaterThan(4));
       expect(ball.body.linearVelocity.y, closeTo(8, 0.01));
+      expect(current.surgeStrength, 1);
       for (var frame = 0; frame < 35; frame++) {
         game.stepEngine();
       }
       expect(ball.position.y, greaterThan(31.5));
+
+      // A fast ball crossing at typical drop speed still curves strongly.
       ball.body.setType(BodyType.static);
       ball.body.setTransform(game.launchPosition, 0);
-      for (var frame = 0; frame < 170; frame++) {
+      for (var frame = 0; frame < 20; frame++) {
+        game.stepEngine();
+      }
+      placeBall(game, Vector2(14, 26.8), Vector2(0, 32));
+      for (var frame = 0; frame < 9; frame++) {
+        game.stepEngine();
+      }
+      expect(ball.body.linearVelocity.x, greaterThan(9));
+      expect(ball.body.linearVelocity.x, lessThanOrEqualTo(20.01));
+
+      // A ball already faster than the current in the same direction is not braked.
+      placeBall(game, Vector2(14, 28), Vector2(25, 8));
+      game.stepEngine();
+      expect(ball.body.linearVelocity.x, closeTo(25, 0.01));
+
+      // After 3 seconds the flow reverses cleanly and stays bounded.
+      ball.body.setType(BodyType.static);
+      ball.body.setTransform(game.launchPosition, 0);
+      for (var frame = 0; frame < 150; frame++) {
         game.stepEngine();
       }
       placeBall(game, Vector2(14, 28), Vector2(0, 8));
       game.stepEngine();
-      expect(ball.body.linearVelocity.x, lessThan(0));
+      expect(ball.body.linearVelocity.x, lessThan(-4));
       expect(ball.body.linearVelocity.y, closeTo(8, 0.01));
-      expect(ball.body.linearVelocity.x.abs(), lessThan(12));
+      expect(ball.body.linearVelocity.x.abs(), lessThanOrEqualTo(20.01));
     },
   );
 

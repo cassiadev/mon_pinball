@@ -1101,6 +1101,7 @@ class MonPinballGame extends Forge2DGame with KeyboardEvents {
   void _resetBall() {
     _lotusScoop?.resetBallState();
     _boostRail?.resetBallState();
+    _abyssCurrent?.resetBallState();
     if (!_ball.isMounted) {
       return;
     }
